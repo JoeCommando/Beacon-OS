@@ -1,7 +1,7 @@
 # Beacon 0.7.1 "A Driver Saved My Night"
 
 
-**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`
+**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`
 
 Beacon aims to be **a daily-drivable Haiku distribution for a wide range of
 hardware**, starting with small RISC-V boards. It is an independent,
@@ -21,6 +21,10 @@ at 1.6 GHz).
 > **Beacon boots only from a microSD card in the board's card slot.** Booting
 > from USB storage, NVMe or through GRUB is not supported yet.
 
+* **Two desktop themes:** **Alternate Universe**, the new default, with an
+  OS/2 Warp 3-style LaunchPad and window frames, and **Original Haiku**, the
+  classic Deskbar with yellow window tabs. Switch at any time from the Beacon
+  menu under **Theme**. (Added to the 0.7.1 image on 2026-12-29.)
 * **Three new boards: Milk-V Mars, Orange Pi RV2 and Milk-V Jupiter.**
   * **Milk-V Mars** (JH7110) boots the card from its factory firmware, with
     USB keyboard, mouse and game pad, Ethernet, HDMI audio, the PowerVR GPU,
@@ -180,7 +184,7 @@ U-Boot.
 ## Flashing
 
 1. Download `beacon-0.7.1-riscv64.image.xz` and its `.sha256` file, and
-   check the SHA-256 (`9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`).
+   check the SHA-256 (`69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`).
 2. Write it to a microSD card of 4 GB or more. **This erases the card.**
    * Windows / macOS: use Raspberry Pi Imager (*Use custom*, then pick the
      `.xz` file) or balenaEtcher. If Windows offers to format the card

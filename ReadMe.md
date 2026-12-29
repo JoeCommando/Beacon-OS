@@ -24,6 +24,10 @@ Development is AI-assisted.
 
 **[Beacon 0.7.1](https://github.com/spacemonkeyboom/Beacon-OS/releases/tag/v0.7.1) (December 2026):**
 
+* **Two desktop themes:** **Alternate Universe**, the new default, with an
+  OS/2 Warp 3-style LaunchPad and window frames, and **Original Haiku**, the
+  classic Deskbar with yellow window tabs. Switch at any time from the Beacon
+  menu under **Theme**. (Added to the 0.7.1 image on 2026-12-29.)
 * **Three new boards on the same SD card:** the **Orange Pi RV2** and the
   **Milk-V Jupiter** (SpacemiT K1, eight cores at 1.6 GHz) and the
   **Milk-V Mars** (JH7110). Nothing on any board is changed or flashed.
@@ -41,7 +45,7 @@ power-cut test.
 > **Beacon boots only from a microSD card in the board's card slot.** Booting
 > from USB storage, NVMe or through GRUB is not supported yet.
 Image: `beacon-0.7.1-riscv64.image.xz` (about 708 MiB), SHA-256
-`9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`.
+`69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`.
 
 <p align="center">
   <img src="docs/beacon/screenshots/0.7.1/jupiter-youtube.jpg" alt="Netfarer playing YouTube with hardware decoding on a Milk-V Jupiter, Beacon 0.7.1" width="420">
