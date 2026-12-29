@@ -45,9 +45,11 @@ power-cut test.
 > **Beacon boots only from a microSD card in the board's card slot.** Booting
 > from USB storage, NVMe or through GRUB is not supported yet.
 Image: `beacon-0.7.1-riscv64.image.xz` (about 708 MiB), SHA-256
-`69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`.
+`d2fd25c490ca9dc855dd5b8836d0c9c0ab2f1d9d52a12b5c2451fcfb5d29d56a`.
 
 <p align="center">
+  <img src="docs/beacon/screenshots/0.7.1/themes-alternate-universe-desktop.jpg" alt="The Alternate Universe theme: LaunchPad and Warp-style desktop, Beacon 0.7.1" width="420">
+  <img src="docs/beacon/screenshots/0.7.1/themes-netfarer-youtube.jpg" alt="Netfarer playing YouTube in the Alternate Universe theme, Beacon 0.7.1" width="420">
   <img src="docs/beacon/screenshots/0.7.1/jupiter-youtube.jpg" alt="Netfarer playing YouTube with hardware decoding on a Milk-V Jupiter, Beacon 0.7.1" width="420">
   <img src="docs/beacon/screenshots/0.7.1/jupiter-desktop.jpg" alt="The 0.7.1 desktop on a Milk-V Jupiter, Beacon 0.7.1" width="420">
 </p>

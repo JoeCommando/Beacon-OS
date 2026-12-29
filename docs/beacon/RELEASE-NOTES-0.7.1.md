@@ -1,7 +1,7 @@
 # Beacon 0.7.1 "A Driver Saved My Night"
 
 
-**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`
+**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `d2fd25c490ca9dc855dd5b8836d0c9c0ab2f1d9d52a12b5c2451fcfb5d29d56a`
 
 Beacon aims to be **a daily-drivable Haiku distribution for a wide range of
 hardware**, starting with small RISC-V boards. It is an independent,
@@ -55,9 +55,11 @@ at 1.6 GHz).
 
 ## Screenshots
 
-Captured on the Milk-V Jupiter: desktop, Netfarer and OpenTTD.
+Captured on the boards: the Alternate Universe theme and Netfarer, then the Milk-V Jupiter (desktop, Netfarer, OpenTTD).
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/themes-alternate-universe-desktop.jpg" alt="The Alternate Universe theme: LaunchPad and Warp-style desktop, Beacon 0.7.1" width="420">
+  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/themes-netfarer-youtube.jpg" alt="Netfarer playing YouTube in the Alternate Universe theme, Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-youtube.jpg" alt="Netfarer playing YouTube with hardware decoding, Milk-V Jupiter on Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-about.jpg" alt="About Beacon 0.7.1 on the Milk-V Jupiter on Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-desktop.jpg" alt="The 0.7.1 desktop and wallpaper, Milk-V Jupiter on Beacon 0.7.1" width="420">
@@ -184,7 +186,7 @@ U-Boot.
 ## Flashing
 
 1. Download `beacon-0.7.1-riscv64.image.xz` and its `.sha256` file, and
-   check the SHA-256 (`69812815f522ef985e76f088b6882e6d89cccdcf0dba4eabf071709a3a9a620e`).
+   check the SHA-256 (`d2fd25c490ca9dc855dd5b8836d0c9c0ab2f1d9d52a12b5c2451fcfb5d29d56a`).
 2. Write it to a microSD card of 4 GB or more. **This erases the card.**
    * Windows / macOS: use Raspberry Pi Imager (*Use custom*, then pick the
      `.xz` file) or balenaEtcher. If Windows offers to format the card
