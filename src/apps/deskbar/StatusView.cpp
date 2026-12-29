@@ -376,6 +376,37 @@ TReplicantTray::PlaceClockAlone()
 }
 
 
+float
+TReplicantTray::OneRowWidth() const
+{
+	// Beacon: the classic vertical tray puts a replicant in the first row
+	// while its right edge stays left of the clock (LocationForReplicant()):
+	// replicants are sIconGap + 1 apart and the clock keeps fClockMargin
+	// from them and fTrayPadding from the right edge
+	float width = 0;
+	int32 count = 0;
+	int32 replicantCount = ReplicantCount();
+	for (int32 index = 0; index < replicantCount; index++) {
+		BView* view = NULL;
+		fShelf->ReplicantAt(index, &view);
+		if (view == NULL)
+			continue;
+		width += view->Frame().Width();
+		count++;
+	}
+	if (count > 1)
+		width += (count - 1) * (sIconGap + 1);
+
+	width += fTrayPadding;
+	if (!fTime->IsHidden(fTime))
+		width += fClockMargin + fTime->Frame().Width();
+
+	// LocationForReplicant() needs the replicant's right edge strictly
+	// left of the row's end
+	return ceilf(width) + 1;
+}
+
+
 void
 TReplicantTray::AdjustPlacement()
 {
@@ -2033,20 +2064,23 @@ TResizeControl::MouseMoved(BPoint where, uint32 code,
 	float windowWidth = Window()->Frame().Width();
 	float delta = 0;
 	BPoint whereScreen = ConvertToScreen(where);
+	// Beacon: the minimum keeps the tray in one row
+	const float minWidth = fBarView->MinimumVerticalWidth();
+	const float maxWidth = std::max(gMaximumWindowWidth, minWidth);
 
 	if (fBarView->Left()) {
 		delta = whereScreen.x - Window()->Frame().right;
-		if (delta > 0 && windowWidth >= gMaximumWindowWidth)
+		if (delta > 0 && windowWidth >= maxWidth)
 			; // do nothing
-		else if (delta < 0 && windowWidth <= gMinimumWindowWidth)
+		else if (delta < 0 && windowWidth <= minWidth)
 			; // do nothing
 		else
 			Window()->ResizeBy(delta, 0);
 	} else {
 		delta = Window()->Frame().left - whereScreen.x;
-		if (delta > 0 && windowWidth >= gMaximumWindowWidth)
+		if (delta > 0 && windowWidth >= maxWidth)
 			; // do nothing
-		else if (delta < 0 && windowWidth <= gMinimumWindowWidth)
+		else if (delta < 0 && windowWidth <= minWidth)
 			; // do nothing
 		else {
 			Window()->MoveBy(delta, 0);

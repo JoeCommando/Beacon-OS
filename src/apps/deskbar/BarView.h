@@ -113,6 +113,10 @@ public:
 			bool			LaunchPadVertical() const;
 			TLaunchPadView*	LaunchPadView() const { return fLaunchPadView; }
 
+	// Beacon: the classic vertical Deskbar is at least this wide, so its
+	// tray keeps every icon and the clock in one row
+			float			MinimumVerticalWidth() const;
+
 	// window placement methods
 			bool			Vertical() const;
 			bool			Left() const;
@@ -194,6 +198,8 @@ private:
 			void			PlaceApplicationBar();
 
 			void			_ChangeState(BMessage* message);
+			void			_FitClassicTray();
+			float			_ClassicTrayWidth() const;
 			void			_PositionLaunchPad(BRect screenFrame);
 
 			TBarApp*			fBarApp;

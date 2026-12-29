@@ -295,11 +295,14 @@ TBarWindow::FrameResized(float width, float height)
 		&& fBarView->IsHidden() && !fBarView->DragRegion()->IsDragging();
 	if (!setToHiddenSize) {
 		// constrain within limits
+		// Beacon: the minimum keeps the tray in one row
+		float minWidth = fBarView->MinimumVerticalWidth();
+		float maxWidth = std::max(gMaximumWindowWidth, minWidth);
 		float newWidth;
-		if (width < gMinimumWindowWidth)
-			newWidth = gMinimumWindowWidth;
-		else if (width > gMaximumWindowWidth)
-			newWidth = gMaximumWindowWidth;
+		if (width < minWidth)
+			newWidth = minWidth;
+		else if (width > maxWidth)
+			newWidth = maxWidth;
 		else
 			newWidth = width;
 
@@ -747,8 +750,9 @@ TBarWindow::SetSizeLimits()
 		if (fBarView->Vertical()) {
 			minHeight = fBarView->TabHeight() - 1;
 			maxHeight = B_SIZE_UNLIMITED;
-			minWidth = gMinimumWindowWidth;
-			maxWidth = gMaximumWindowWidth;
+			// Beacon: wide enough for the tray in one row
+			minWidth = fBarView->MinimumVerticalWidth();
+			maxWidth = std::max(gMaximumWindowWidth, minWidth);
 		} else {
 			// horizontal
 			if (fBarView->MiniState()) {

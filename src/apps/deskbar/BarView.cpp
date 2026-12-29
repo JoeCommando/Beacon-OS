@@ -582,6 +582,15 @@ TBarView::PlaceTray(bool vertSwap, bool leftSwap)
 	} else if (fReplicantTray->IsHidden(fReplicantTray))
 		fReplicantTray->Show();
 
+	if (Vertical()) {
+		// Beacon: the replicants flow into rows by the tray's current width,
+		// so give the tray its final width first; otherwise a Deskbar just
+		// widened by _FitClassicTray() lays the icons out by the old width
+		// and they wrap into a second row
+		fReplicantTray->ResizeTo(_ClassicTrayWidth(),
+			fReplicantTray->Bounds().Height());
+	}
+
 	fReplicantTray->RealignReplicants();
 	fDragRegion->ResizeToPreferred();
 		// also resizes replicant tray
@@ -877,6 +886,8 @@ TBarView::_ChangeState(BMessage* message)
 			// Send a message to the preferences window to let it know to
 			// enable or disable preference items.
 	}
+
+	_FitClassicTray();
 
 	if (stateChanged || vertSwap)
 		static_cast<TBarWindow*>(Window())->SetSizeLimits();
@@ -1236,6 +1247,7 @@ TBarView::LaunchPadSettingsChanged()
 		fInlineScrollView->SetOrientation(B_HORIZONTAL);
 		fExpandoMenuBar->SetMenuLayout(B_ITEMS_IN_ROW);
 	}
+	_FitClassicTray();
 	if (fBarWindow != NULL)
 		fBarWindow->SetSizeLimits();
 
@@ -1248,6 +1260,65 @@ TBarView::LaunchPadSettingsChanged()
 	if (fBarMenuBar != NULL)
 		fBarMenuBar->Invalidate();
 		// Beacon: redraw the menu button for the new theme
+}
+
+
+float
+TBarView::_ClassicTrayWidth() const
+{
+	// the tray's width in the classic vertical Deskbar, as set by
+	// TReplicantTray::GetPreferredSize() and PlaceTray()
+	float width = std::max(gMinimumTrayWidth,
+		fBarApp->Settings()->width - gDragWidth - kGutter);
+	if (Left())
+		width -= gDragWidth + kGutter;
+	return width;
+}
+
+
+float
+TBarView::MinimumVerticalWidth() const
+{
+	// Beacon: stock Haiku keeps the vertical Deskbar at its width setting
+	// (at least gMinimumWindowWidth, room for about four icons next to the
+	// clock) and wraps more tray icons into further rows. Beacon boards
+	// carry more tray icons than that, so the classic Deskbar is made wide
+	// enough for one row instead (the user's call).
+	if (fReplicantTray == NULL || fTrayLocation == 0 || LaunchPad()
+		|| !fBarApp->Settings()->vertical) {
+		return gMinimumWindowWidth;
+	}
+
+	float width = fReplicantTray->OneRowWidth() + gDragWidth + kGutter;
+	if (fBarApp->Settings()->left)
+		width += gDragWidth + kGutter;
+
+	// never more than half the screen; past that the icons wrap as before
+	BRect screenFrame = Window() != NULL
+		? BScreen(Window()).Frame() : BScreen().Frame();
+	if (screenFrame.IsValid())
+		width = std::min(width, floorf(screenFrame.Width() / 2));
+
+	return std::max(gMinimumWindowWidth, ceilf(width));
+}
+
+
+void
+TBarView::_FitClassicTray()
+{
+	// Beacon: widen the classic vertical Deskbar until its tray holds every
+	// icon and the clock in one row; the width setting is saved as usual
+	if (!Vertical())
+		return;
+
+	float minimum = MinimumVerticalWidth();
+	if (fBarApp->Settings()->width < minimum)
+		fBarApp->Settings()->width = minimum;
+
+	// the window's size limits follow the new minimum (icons come and go)
+	TBarWindow* window = dynamic_cast<TBarWindow*>(Window());
+	if (window != NULL)
+		window->SetSizeLimits();
 }
 
 

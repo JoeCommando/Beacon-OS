@@ -4699,3 +4699,50 @@ setting is checked every 2 s, so no restart is needed. Logs in
   (`src/apps/deskbar/StatusView.{h,cpp}`).
 * **Desktop Trash in Alternate Universe:** the tinyemu-boot branch lacked the Tracker half of
   beacon-mu's ca44dd210d (Deskbar already sent 'BLpc'); cherry-picked.
+
+### Classic Deskbar tray in two rows (2026-12-29). Tested in the x86_64 VM (*pending* on a board)
+
+* **Seen (user, VisionFive-class board, 0.7.1 themes image):** in the *Original Haiku* theme the
+  classic vertical Deskbar showed the tray icons in two rows. The LaunchPad was fine.
+* **Cause 1, ours (live switch):** `TBarView::PlaceTray()` calls `RealignReplicants()` first and
+  resizes the tray afterwards (`TDragRegion::ResizeToPreferred()`). The vertical layout in
+  `TReplicantTray::LocationForReplicant()` fills each row by the tray's *current* width. Stock
+  Haiku never notices, because the tray already has the right width. After a switch from the
+  LaunchPad, the tray still has the narrow LaunchPad width, so the classic layout put only
+  one icon next to the clock and wrapped the rest. Nothing realigned them after the resize, so
+  the second row stayed until Deskbar restarted. Reproduced in the VM with only 4 icons, which
+  fit in one row after a restart.
+* **Cause 2, stock Haiku:** the vertical Deskbar defaults to `gMinimumWindowWidth` (room for
+  about 4 small icons next to the clock) and wraps any further icons into more rows. Beacon boards
+  have more tray icons (Wi-Fi, volume, ProcessController, and others), and a wider clock or font
+  leaves room for fewer.
+* **Fix (`src/apps/deskbar/BarView.{h,cpp}`, `BarWindow.cpp`, `StatusView.{h,cpp}`):**
+  * `PlaceTray()` gives a vertical tray its final width (`_ClassicTrayWidth()`, the same value
+    `GetPreferredSize()`/`PlaceTray()` arrive at, minus the dragger in left mode) *before* it
+    realigns the replicants.
+  * New `TReplicantTray::OneRowWidth()`: the tray width at which `LocationForReplicant()` puts
+    every icon in the first row (the sum of the replicant widths, the `sIconGap + 1` gaps,
+    `fTrayPadding`, `fClockMargin` and the clock, plus 1 because the test is strict).
+  * New `TBarView::MinimumVerticalWidth()` turns that into a window width, at most half the
+    screen. `_FitClassicTray()` raises `settings.width` to it at every classic layout:
+    `_ChangeState()`, reached through `AdjustPlacement()` whenever an icon is added or removed
+    or the clock changes, and the switch back from the LaunchPad. It also refreshes the window's
+    size limits. `TBarWindow::SetSizeLimits()`, `FrameResized()` and `TResizeControl` use it as
+    the minimum, with the maximum raised to match, so dragging the edge cannot squeeze the tray
+    back into two rows.
+  * The width setting is saved as before. When icons go away the Deskbar keeps its width, and
+    the user can drag it narrower down to the new minimum. The LaunchPad code paths are untouched
+    (`Vertical()` is false there).
+* **VM test (x86_64 hrev60625 with this Deskbar dropped in; stock Deskbar stopped with
+  `launch_roster stop x-vnd.Be-TSKB`; theme switched with
+  `hey application/x-vnd.Be-TSKB BThm with theme=int32(1)`, which is what Beacon menu > Theme
+  sends):** before the fix, LaunchPad → classic with 4 icons gave two rows (window 134×86), and
+  7 icons gave two rows even at start-up. After the fix, both had one row: 4 icons at 134/135 px,
+  and 7 icons at 192 px wide × 68 high, at start-up, after AU → classic → AU → classic, and after
+  a restart. The clock shows after every switch, and the LaunchPad looks the same as before with
+  nothing left in the top right corner. Screenshots: `~/beacon/docs-shots/tray-fix_v1/`.
+  Left-side vertical Deskbar and the vertical mini mode were not run (same code path, dragger
+  width allowed for). riscv64: the three changed files compile with the release flags
+  (`-Werror`).
+* **Seen while testing (not changed):** tray icons added with `desklink <app path>` did not come
+  back after a Deskbar restart in the VM. Not checked whether stock Haiku behaves the same.

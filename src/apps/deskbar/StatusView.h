@@ -88,6 +88,10 @@ public:
 				void				PlaceClockAlone();
 					// Beacon: places the clock when the tray has
 					// no replicants
+				float				OneRowWidth() const;
+					// Beacon: the tray width the classic vertical
+					// Deskbar needs for every icon and the clock in
+					// one row (see LocationForReplicant())
 				void				ShowReplicantMenu(BPoint);
 
 				TTimeView*			Time() const { return fTime; }
