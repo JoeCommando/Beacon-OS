@@ -62,6 +62,25 @@ struct desk_settings {
 	bool alwaysOnTop;
 	bool autoRaise;
 	bool autoHide;
+	// Beacon: OS/2 Warp 3-style LaunchPad
+	bool launchPad;
+	bool lpVertical;
+	bool lpSmallIcons;
+	bool lpLabels;
+	bool lpFloat;
+	BPoint lpLocation;
+	// Beacon: the look as a whole, kBeaconTheme* (Beacon menu > Theme)
+	int32 theme;
+};
+
+
+// Beacon: desktop themes. "Alternate Universe" is the LaunchPad, the
+// WarpDecorator, the Beacon tab colour and no Trash on the desktop;
+// "Original Haiku" is the classic Deskbar, Haiku's built-in decorator, the
+// stock tab colour and the Trash on the desktop.
+enum {
+	kBeaconThemeAlternateUniverse = 0,
+	kBeaconThemeHaiku = 1
 };
 
 struct clock_settings {

@@ -312,7 +312,12 @@ TTimeView::ResizeToPreferred()
 	GetPreferredSize(&width, &height);
 	if (height != oldHeight || width != oldWidth) {
 		ResizeTo(width, height);
-		MoveBy(oldWidth - width, 0);
+		if (fBarView != NULL && fBarView->LaunchPad()
+			&& !fBarView->LaunchPadVertical()) {
+			// Beacon: centred in the LaunchPad's clock field
+			MoveBy(floorf((oldWidth - width) / 2), 0);
+		} else
+			MoveBy(oldWidth - width, 0);
 		fNeedToUpdate = true;
 	}
 }

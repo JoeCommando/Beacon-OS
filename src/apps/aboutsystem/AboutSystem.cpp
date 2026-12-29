@@ -75,7 +75,6 @@
 #include "HyperTextView.h"
 #include "Utilities.h"
 
-#include "Credits.h"
 
 
 #ifndef LINE_MAX
@@ -128,38 +127,6 @@ static const char* kIntelFirmware = B_TRANSLATE_MARK("Intel WiFi Firmware");
 static const char* kMarvellFirmware = B_TRANSLATE_MARK("Marvell (firmware)");
 static const char* kRalinkFirmware = B_TRANSLATE_MARK("Ralink WiFi Firmware");
 #endif
-
-
-//	#pragma mark - TranslationComparator function
-
-
-static int
-TranslationComparator(const void* left, const void* right)
-{
-	const Translation* leftTranslation = *(const Translation**)left;
-	const Translation* rightTranslation = *(const Translation**)right;
-
-	BLanguage* language;
-	BString leftName;
-	if (BLocaleRoster::Default()->GetLanguage(leftTranslation->languageCode,
-			&language) == B_OK) {
-		language->GetName(leftName);
-		delete language;
-	} else
-		leftName = leftTranslation->languageCode;
-
-	BString rightName;
-	if (BLocaleRoster::Default()->GetLanguage(rightTranslation->languageCode,
-			&language) == B_OK) {
-		language->GetName(rightName);
-		delete language;
-	} else
-		rightName = rightTranslation->languageCode;
-
-	BCollator collator;
-	BLocale::Default()->GetCollator(&collator);
-	return collator.Compare(leftName.String(), rightName.String());
-}
 
 
 //	#pragma mark - class definitions
@@ -324,7 +291,6 @@ public:
 								const char* url);
 			void			AddCopyrightEntry(const char* name,
 								const char* text, const char* url = NULL);
-			void			PickRandomHaiku();
 
 private:
 	typedef std::map<std::string, PackageCredit*> PackageCreditMap;
@@ -438,15 +404,8 @@ LogoView::LogoView()
 {
 	SetDrawingMode(B_OP_OVER);
 
-#ifdef HAIKU_DISTRO_COMPATIBILITY_OFFICIAL
-	rgb_color bgColor = ui_color(B_DOCUMENT_BACKGROUND_COLOR);
-	if (bgColor.IsLight())
-		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "logo.png");
-	else
-		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "logo_dark.png");
-#else
+	// Beacon: the Beacon wordmark in every build
 	fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "walter_logo.png");
-#endif
 
 	// Set view color to panel background color when fLogo is NULL
 	// to prevent a white pixel from being drawn.
@@ -1001,12 +960,19 @@ SysInfoView::_ReadBeaconRelease()
 	fBeaconVersion.Truncate(0);
 	fBeaconCodename.Truncate(0);
 
-	BPath path;
-	if (find_directory(B_SYSTEM_DATA_DIRECTORY, &path) != B_OK
-		|| path.Append("beacon/release") != B_OK)
-		return;
-
-	FILE* file = fopen(path.Path(), "r");
+	// /boot/system/data/beacon/release comes with the system package; the
+	// non-packaged copy lets a test system carry one too.
+	FILE* file = NULL;
+	const directory_which kDirectories[] = {
+		B_SYSTEM_DATA_DIRECTORY,
+		B_SYSTEM_NONPACKAGED_DATA_DIRECTORY
+	};
+	for (size_t i = 0; file == NULL && i < B_COUNT_OF(kDirectories); i++) {
+		BPath path;
+		if (find_directory(kDirectories[i], &path) == B_OK
+			&& path.Append("beacon/release") == B_OK)
+			file = fopen(path.Path(), "r");
+	}
 	if (file == NULL)
 		return;
 
@@ -1056,37 +1022,9 @@ SysInfoView::_GetCodename()
 BString
 SysInfoView::_GetABIVersion()
 {
-	BString abiVersion;
-
-	// the version is stored in the BEOS:APP_VERSION attribute of libbe.so
-	BPath path;
-	if (find_directory(B_BEOS_LIB_DIRECTORY, &path) == B_OK) {
-		path.Append("libbe.so");
-
-		BAppFileInfo appFileInfo;
-		version_info versionInfo;
-		BFile file;
-		if (file.SetTo(path.Path(), B_READ_ONLY) == B_OK
-			&& appFileInfo.SetTo(&file) == B_OK
-			&& appFileInfo.GetVersionInfo(&versionInfo,
-				B_APP_VERSION_KIND) == B_OK
-			&& versionInfo.short_info[0] != '\0')
-			abiVersion = versionInfo.short_info;
-	}
-
-	if (abiVersion.IsEmpty())
-		abiVersion = B_TRANSLATE("Unknown");
-
-	abiVersion << " (" << B_HAIKU_ABI_NAME << ")";
-
-	// Beacon: name the Haiku revision this release is based on
-	const char* hrev = __get_haiku_revision();
-	if (hrev != NULL && hrev[0] != '\0') {
-		BString based;
-		based.SetToFormat("Haiku %s, ", hrev);
-		abiVersion.Prepend(based);
-	}
-
+	// Beacon: the release line above says which Beacon this is; here only
+	// the architecture (no upstream release or revision).
+	BString abiVersion(B_HAIKU_ABI_NAME);
 	return abiVersion;
 }
 
@@ -1322,10 +1260,6 @@ AboutView::AttachedToWindow()
 void
 AboutView::MouseDown(BPoint where)
 {
-	BRect rect(92, 26, 105, 31);
-	if (rect.Contains(where))
-		BMessenger(this).SendMessage('eegg');
-
 	if (Bounds().Contains(where)) {
 		fLastActionTime = system_time();
 		delete fScrollRunner;
@@ -1409,13 +1343,6 @@ AboutView::MessageReceived(BMessage* message)
 			if (scrollBar->Value() < max)
 				fCreditsView->ScrollBy(0, 1);
 
-			break;
-		}
-
-		case 'eegg':
-		{
-			printf("Easter egg\n");
-			PickRandomHaiku();
 			break;
 		}
 
@@ -1515,60 +1442,6 @@ AboutView::AddCopyrightEntry(const char* name, const char* text,
 
 
 void
-AboutView::PickRandomHaiku()
-{
-	BPath path;
-	if (find_directory(B_SYSTEM_DATA_DIRECTORY, &path) != B_OK)
-		path = "/system/data";
-	path.Append("fortunes");
-	path.Append("Haiku");
-
-	BFile fortunes(path.Path(), B_READ_ONLY);
-	struct stat st;
-	if (fortunes.InitCheck() < B_OK)
-		return;
-	if (fortunes.GetStat(&st) < B_OK)
-		return;
-
-	char* buff = (char*)malloc((size_t)st.st_size + 1);
-	if (buff == NULL)
-		return;
-
-	buff[(size_t)st.st_size] = '\0';
-	BList haikuList;
-	if (fortunes.Read(buff, (size_t)st.st_size) == (ssize_t)st.st_size) {
-		char* p = buff;
-		while (p && *p) {
-			char* e = strchr(p, '%');
-			BString* s = new BString(p, e ? (e - p) : -1);
-			haikuList.AddItem(s);
-			p = e;
-			if (p && (*p == '%'))
-				p++;
-			if (p && (*p == '\n'))
-				p++;
-		}
-	}
-	free(buff);
-
-	if (haikuList.CountItems() < 1)
-		return;
-
-	BString* s = (BString*)haikuList.ItemAt(rand() % haikuList.CountItems());
-	BFont font(be_bold_font);
-	font.SetSize(be_bold_font->Size());
-	font.SetFace(B_BOLD_FACE | B_ITALIC_FACE);
-	fCreditsView->SelectAll();
-	fCreditsView->Delete();
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(s->String());
-	fCreditsView->Insert("\n");
-	while ((s = (BString*)haikuList.RemoveItem((int32)0)))
-		delete s;
-}
-
-
-void
 AboutView::_CreateScrollRunner()
 {
 #if 0
@@ -1626,19 +1499,15 @@ AboutView::_CreateCreditsView()
 		fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
 		fCreditsView->Insert(COPYRIGHT_STRING "2026 The Beacon Project. "
 			"Beacon brings the BeOS ecosystem to as many platforms as "
-			"possible. It is based on Haiku and stays binary-compatible with "
-			"it, but it is an independent project, not affiliated with or "
-			"endorsed by Haiku, Inc. Beacon's own code is MIT licensed; "
-			"some drivers are GPL-2.0, as noted in their source.\n\n");
+			"possible. Beacon's own code is MIT licensed; some drivers are "
+			"GPL-2.0, as noted in their source. Beacon is built from "
+			"open-source code; the licenses and copyrights of that code are "
+			"listed below.\n\n");
 		fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fLinkColor);
 		fCreditsView->InsertHyperText("Visit the Beacon project",
 			new URLAction("https://github.com/spacemonkeyboom/Beacon-OS"));
 		fCreditsView->Insert("\n\n");
 	}
-
-	// Haiku copyright (Beacon is based on Haiku)
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuGreenColor);
-	fCreditsView->Insert("Based on Haiku\n");
 
 	time_t time = ::time(NULL);
 	struct tm* tm = localtime(&time);
@@ -1646,110 +1515,12 @@ AboutView::_CreateCreditsView()
 	if (year < 2008)
 		year = 2008;
 	BString text;
-	text.SetToFormat(
-		B_TRANSLATE(COPYRIGHT_STRING "2001-%" B_PRId32 " The Haiku project. "),
-		year);
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(text.String());
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(B_TRANSLATE("The copyright to the Haiku code is "
-		"property of Haiku, Inc. or of the respective authors where expressly "
-		"noted in the source. Haiku" B_UTF8_REGISTERED
-		" and the HAIKU logo" B_UTF8_REGISTERED
-		" are registered trademarks of Haiku, Inc."
-		"\n\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fLinkColor);
-	fCreditsView->InsertHyperText(B_TRANSLATE("Visit the Haiku website"),
-		new URLAction("https://www.haiku-os.org"));
-	fCreditsView->Insert("\n");
-	fCreditsView->InsertHyperText(B_TRANSLATE("Make a donation"),
-		new URLAction("https://www.haiku-inc.org/donate"));
-	fCreditsView->Insert("\n\n");
 
 	font.SetSize(be_bold_font->Size());
 	font.SetFace(B_BOLD_FACE | B_ITALIC_FACE);
 
 	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Current maintainers:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kCurrentMaintainers);
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Past maintainers:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kPastMaintainers);
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Website & marketing:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kWebsiteTeam);
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Past website & marketing:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kPastWebsiteTeam);
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Testing and bug triaging:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kTestingTeam);
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Contributors:\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-	fCreditsView->Insert(kContributors);
-	fCreditsView->Insert(
-		B_TRANSLATE("\n" B_UTF8_ELLIPSIS
-			"and probably some more we forgot to mention (sorry!)"
-			"\n\n"));
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("Translations:\n"));
-
-	BLanguage* lang;
-	BString langName;
-
-	BList sortedTranslations;
-	for (uint32 i = 0; i < kNumberOfTranslations; i ++) {
-		const Translation* translation = &kTranslations[i];
-		sortedTranslations.AddItem((void*)translation);
-	}
-	sortedTranslations.SortItems(TranslationComparator);
-
-	for (uint32 i = 0; i < kNumberOfTranslations; i ++) {
-		const Translation& translation
-			= *(const Translation*)sortedTranslations.ItemAt(i);
-
-		langName.Truncate(0);
-		if (BLocaleRoster::Default()->GetLanguage(translation.languageCode,
-				&lang) == B_OK) {
-			lang->GetName(langName);
-			delete lang;
-		} else {
-			// We failed to get the localized readable name,
-			// go with what we have.
-			langName.Append(translation.languageCode);
-		}
-
-		fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuGreenColor);
-		fCreditsView->Insert("\n");
-		fCreditsView->Insert(langName);
-		fCreditsView->Insert("\n");
-		fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
-		fCreditsView->Insert(translation.names);
-	}
-
-	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuOrangeColor);
-	fCreditsView->Insert(B_TRANSLATE("\n\nSpecial thanks to:\n"));
+	fCreditsView->Insert(B_TRANSLATE("Special thanks to:\n"));
 
 	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
 	BString beosCredits(B_TRANSLATE(
@@ -1767,22 +1538,7 @@ AboutView::_CreateCreditsView()
 		fCreditsView->Insert(beosCredits.String(), beosCredits.Length());
 	}
 	fCreditsView->Insert(
-		B_TRANSLATE("Travis Geiselbrecht (and his NewOS kernel)\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("Michael Phipps (project founder)\n\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("The HaikuPorts team\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("The Haikuware team and their bounty program\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("The BeGeistert team\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("Google and their Google Summer of Code and Google Code In "
-			"programs\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE("The University of Auckland and Christof Lutteroth\n\n"));
-	fCreditsView->Insert(
-		B_TRANSLATE(B_UTF8_ELLIPSIS "and the many people making donations!\n\n"));
+		B_TRANSLATE("Travis Geiselbrecht (and his NewOS kernel)\n\n"));
 
 	// copyrights for various projects we use
 
@@ -1794,11 +1550,11 @@ AboutView::_CreateCreditsView()
 	font.SetSize(be_bold_font->Size() + 4);
 	font.SetFace(B_BOLD_FACE);
 	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuGreenColor);
-	fCreditsView->Insert(B_TRANSLATE("\nCopyrights\n\n"));
+	fCreditsView->Insert(B_TRANSLATE("\nLicenses and copyrights\n\n"));
 
-	// Haiku license
-	BString haikuLicense = B_TRANSLATE_COMMENT("The code that is unique to "
-		"Haiku, especially the kernel and all code that applications may link "
+	// System license
+	BString haikuLicense = B_TRANSLATE_COMMENT("The system code, especially "
+		"the kernel and all code that applications may link "
 		"against, is distributed under the terms of the <MIT license>. "
 		"Some system libraries contain third party code distributed under the "
 		"<LGPL license>. You can find the copyrights to third party code below."
@@ -1837,6 +1593,15 @@ AboutView::_CreateCreditsView()
 		- licensePart4);
 	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
 	fCreditsView->Insert(part);
+
+	// Copyright notice of the code Beacon is built from. The MIT license
+	// requires it to stay in all copies: this is a legal notice, keep it.
+	text.SetToFormat(B_TRANSLATE(COPYRIGHT_STRING "2001-%" B_PRId32
+		" Haiku, Inc. and contributors. The copyright to this code is "
+		"property of Haiku, Inc. or of the respective authors where "
+		"expressly noted in the source."), year);
+	AddCopyrightEntry("Haiku, Inc. and contributors", text.String(),
+		StringVector("MIT", NULL), StringVector(), NULL);
 
 	// GNU copyrights
 	AddCopyrightEntry("The GNU Project",

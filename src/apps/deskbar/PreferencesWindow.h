@@ -63,6 +63,7 @@ private:
 			void			_UpdateButtons();
 			void			_UpdatePreferences(desk_settings* settings);
 			void			_UpdateRecentCounts();
+			void			_UpdateLaunchPad();
 
 private:
 			BCheckBox*		fMenuRecentDocuments;
@@ -84,6 +85,16 @@ private:
 			BCheckBox*		fWindowAlwaysOnTop;
 			BCheckBox*		fWindowAutoRaise;
 			BCheckBox*		fWindowAutoHide;
+
+			// Beacon: LaunchPad
+			BCheckBox*		fLaunchPad;
+			BCheckBox*		fLaunchPadVertical;
+			BCheckBox*		fLaunchPadSmallIcons;
+			BCheckBox*		fLaunchPadLabels;
+			BCheckBox*		fLaunchPadFloat;
+			// Beacon: Theme
+			BRadioButton*	fThemeAlternate;
+			BRadioButton*	fThemeHaiku;
 
 			BButton*		fDefaultsButton;
 			BButton*		fRevertButton;

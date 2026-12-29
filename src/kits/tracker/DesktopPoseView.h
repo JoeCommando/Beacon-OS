@@ -66,6 +66,10 @@ protected:
 	virtual bool AddPosesThreadValid(const entry_ref*) const;
 	virtual void AddPosesCompleted();
 
+	static bool _LaunchPadInUse();
+	void _ShowTrashPose(bool show);
+		// Beacon: the LaunchPad's Shredder replaces the desktop Trash
+
 	virtual bool IsDesktopView() const;
 
 	virtual bool Represents(const node_ref*) const;

@@ -35,6 +35,7 @@ All rights reserved.
 
 
 #include "StatusView.h"
+#include "LaunchPad.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -80,6 +81,18 @@ All rights reserved.
 static const float kVerticalMiniMultiplier = 2.9f;
 
 float sIconGap = 0.0f;
+
+// Beacon: the LaunchPad's compact tray
+static const float kLPTrayPad = 4;
+static const float kLPClockGap = 2;
+static const float kLPClockPadX = 6;
+static const float kLPClockPadY = 2;
+
+static inline float
+kLPIconRowHeight(float replicantHeight)
+{
+	return replicantHeight + 4;
+}
 float gDragWidth, gDragRegionWidth = 0.0f;
 float gMinReplicantHeight, gMinReplicantWidth = 0.0f;
 float gMinimumTrayWidth, gMinimumWindowWidth, gMaximumWindowWidth = 0.0f;
@@ -233,6 +246,23 @@ TReplicantTray::GetPreferredSize(float* preferredWidth, float* preferredHeight)
 	float width = 0;
 	float height = fMinTrayHeight;
 
+	if (LaunchPadStacked()) {
+		// Beacon: OS/2-style compact tray, a row of icons over the clock in
+		// its own sunken field; only as wide as its contents
+		float pixelsWide = ReplicantCount() > 0
+			? fRightBottomReplicant.right + 1 + kLPTrayPad : 0;
+		float pixelsHigh = kLPIconRowHeight(fMaxReplicantHeight);
+		if (!fTime->IsHidden(fTime)) {
+			pixelsWide = std::max(pixelsWide,
+				fTime->Frame().Width() + 1 + 2 * kLPClockPadX);
+			pixelsHigh += kLPClockGap + fTime->Frame().Height() + 1
+				+ 2 * kLPClockPadY;
+		}
+		*preferredWidth = std::max(pixelsWide, 40.0f) - 1;
+		*preferredHeight = pixelsHigh - 1;
+		return;
+	}
+
 	if (fBarView->Vertical()) {
 		width = static_cast<TBarApp*>(be_app)->Settings()->width - gDragWidth - kGutter;
 		width = std::max(gMinimumTrayWidth, width);
@@ -274,6 +304,75 @@ TReplicantTray::GetPreferredSize(float* preferredWidth, float* preferredHeight)
 	*preferredWidth = width;
 	// add 1 for the border
 	*preferredHeight = height + 1;
+}
+
+
+void
+TReplicantTray::Draw(BRect updateRect)
+{
+	if (!LaunchPadStacked())
+		return;
+
+	// Beacon: a sunken well for the icons, and the clock's own field
+	BRect bounds(Bounds());
+	BRect row(bounds);
+	row.bottom = row.top + kLPIconRowHeight(fMaxReplicantHeight) - 1;
+	rgb_color grey = LaunchPadGrey();
+	DrawWarpPanel(this, row, false, 1, 3, grey, &grey);
+	if (!fTime->IsHidden(fTime)) {
+		BRect field(bounds);
+		field.top = row.bottom + 1 + kLPClockGap;
+		DrawWarpPanel(this, field, false, 2, 3, grey, &grey);
+	}
+}
+
+
+bool
+TReplicantTray::LaunchPadStacked() const
+{
+	return fBarView != NULL && fBarView->LaunchPad()
+		&& !fBarView->LaunchPadVertical();
+}
+
+
+void
+TReplicantTray::PlaceLaunchPadClock()
+{
+	if (!LaunchPadStacked())
+		return;
+
+	BRect time(fTime->Frame());
+	float top = kLPIconRowHeight(fMaxReplicantHeight) + kLPClockGap
+		+ kLPClockPadY;
+	float left = floorf((Bounds().Width() - time.Width()) / 2);
+	if (time.LeftTop() != BPoint(left, top))
+		fTime->MoveTo(left, top);
+	Invalidate();
+}
+
+
+void
+TReplicantTray::PlaceClockAlone()
+{
+	if (LaunchPadStacked()) {
+		PlaceLaunchPadClock();
+		return;
+	}
+
+	// the clock's place in LocationForReplicant() for the first row
+	float y;
+	if (fBarView->Vertical() || fBarView->MiniState())
+		y = floorf((fBarView->TabHeight() - 1 - fMaxReplicantHeight) / 2);
+	else {
+		const int32 iconSize = static_cast<TBarApp*>(be_app)->TeamIconSize();
+		float yOffset = iconSize > B_MINI_ICON ? 3 : 2;
+		y = fBarView->Top() ? yOffset
+			: fBarView->TeamMenuItemHeight() + 1 - fMaxReplicantHeight
+				- yOffset;
+	}
+	fTime->MoveTo(Bounds().right - fTime->Bounds().Width() - fTrayPadding,
+		y + floorf((fMaxReplicantHeight - fTime->fHeight) / 2));
+	Invalidate();
 }
 
 
@@ -1175,6 +1274,27 @@ BPoint
 TReplicantTray::LocationForReplicant(int32 index, float replicantWidth)
 {
 	BPoint loc(fTrayPadding, 0);
+	if (LaunchPadStacked()) {
+		// Beacon: icons packed 2 px apart along the top row
+		loc.Set(kLPTrayPad, floorf((kLPIconRowHeight(fMaxReplicantHeight)
+			- fMaxReplicantHeight) / 2));
+		if (index > 0) {
+			BView* view = NULL;
+			fShelf->ReplicantAt(index - 1, &view);
+			if (view != NULL)
+				loc.x = view->Frame().right + 3;
+		}
+		if (loc.y > fRightBottomReplicant.top
+			|| (loc.y == fRightBottomReplicant.top
+				&& loc.x > fRightBottomReplicant.left)) {
+			fRightBottomReplicant.Set(loc.x, loc.y, loc.x + replicantWidth,
+				loc.y + fMaxReplicantHeight);
+			fLastReplicant = index;
+		}
+		PlaceLaunchPadClock();
+		return loc;
+	}
+
 	if (fBarView->Vertical() || fBarView->MiniState()) {
 		if (fBarView->Vertical() && !fBarView->Left())
 			loc.x += gDragWidth; // move past dragger on left
@@ -1309,8 +1429,13 @@ TReplicantTray::RealignReplicants(int32 startIndex)
 		startIndex = 0;
 
 	int32 replicantCount = ReplicantCount();
-	if (replicantCount <= 0)
+	if (replicantCount <= 0) {
+		// Beacon: with no replicants (the browser demo) nothing below moves
+		// the clock, so after a live theme switch it kept the other
+		// layout's place: out of sight in the classic tray
+		PlaceClockAlone();
 		return;
+	}
 
 	if (startIndex == 0)
 		fRightBottomReplicant.Set(0, 0, 0, 0);
@@ -1383,7 +1508,11 @@ TDragRegion::AttachedToWindow()
 
 	CalculateRegions();
 
-	SetViewUIColor(B_MENU_BACKGROUND_COLOR, 1.1);
+	if (fBarView->LaunchPad()) {
+		SetViewColor(LaunchPadGrey());
+		SetLowColor(LaunchPadGrey());
+	} else
+		SetViewUIColor(B_MENU_BACKGROUND_COLOR, 1.1);
 
 	ResizeToPreferred();
 }
@@ -1395,6 +1524,11 @@ TDragRegion::GetPreferredSize(float* width, float* height)
 	fReplicantTray->ResizeToPreferred();
 	*width = fReplicantTray->Bounds().Width();
 	*height = fReplicantTray->Bounds().Height();
+
+	if (fBarView->LaunchPad() && !fBarView->LaunchPadVertical()) {
+		// Beacon: the compact tray draws its own fields edge to edge
+		return;
+	}
 
 	if (fDragLocation != kNoDragRegion)
 		*width += gDragWidth + kGutter;
@@ -1417,6 +1551,12 @@ TDragRegion::Draw(BRect updateRect)
 	rgb_color dark = tint_color(menuColor, B_DARKEN_2_TINT);
 
 	BRect frame(Bounds());
+
+	if (fBarView->LaunchPad()) {
+		// Beacon: the LaunchPad tray draws its own sunken fields
+		return;
+	}
+
 	BeginLineArray(4);
 
 	if (fBarView->Vertical()) {
@@ -1445,6 +1585,9 @@ TDragRegion::Draw(BRect updateRect)
 void
 TDragRegion::DrawAfterChildren(BRect updateRect)
 {
+	if (fBarView->LaunchPad())
+		return;
+
 	if (fDragLocation != kDontDrawDragRegion || fDragLocation != kNoDragRegion)
 		DrawDragger();
 }
@@ -1522,6 +1665,9 @@ TDragRegion::MouseDown(BPoint where)
 {
 	uint32 buttons;
 	BPoint mouseLoc;
+
+	if (fBarView->LaunchPad())
+		return;
 
 	BRect dragRegion(DragRegion());
 	dragRegion.InsetBy(-2, -2);

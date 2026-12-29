@@ -128,6 +128,9 @@ const uint32 kUpdateThumbnail = 'TUTb';
 const uint32 kDisksIconChanged = 'Dicn';
 const uint32 kDesktopIntegrationChanged = 'Dint';
 const uint32 kShowDisksIconChanged = 'Sdic';
+const uint32 kBeaconLaunchPadChanged = 'BLpc';
+	// Beacon: from Deskbar, bool "launchPad"; the LaunchPad's Shredder
+	// replaces the Trash icon on the desktop
 const uint32 kVolumesOnDesktopChanged = 'Codc';
 const uint32 kEjectWhenUnmountingChanged = 'Ewum';
 

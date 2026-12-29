@@ -14,8 +14,10 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <Application.h>
 #include <AppMisc.h>
@@ -26,6 +28,7 @@
 #include <Button.h>
 #include <Debug.h>
 #include <Deskbar.h>
+#include <DeskbarPrivate.h>
 #include <DirectMessageTarget.h>
 #include <FindDirectory.h>
 #include <InputServerTypes.h>
@@ -37,8 +40,10 @@
 #include <MessagePrivate.h>
 #include <MessageQueue.h>
 #include <MessageRunner.h>
+#include <NodeInfo.h>
 #include <Path.h>
 #include <PortLink.h>
+#include <PopUpMenu.h>
 #include <PropertyInfo.h>
 #include <Roster.h>
 #include <RosterPrivate.h>
@@ -50,6 +55,7 @@
 #include <ToolTipManager.h>
 #include <ToolTipWindow.h>
 #include <UnicodeChar.h>
+#include <WindowInfo.h>
 #include <WindowPrivate.h>
 
 #include <binary_compatibility/Interface.h>
@@ -1020,6 +1026,11 @@ BWindow::DispatchMessage(BMessage* message, BHandler* target)
 			SendBehind(NULL);
 			break;
 
+		case kMsgWindowSystemMenu:
+			// Beacon: the Warp decorator's system menu button
+			_ShowSystemMenu(message);
+			break;
+
 		case _SEND_TO_FRONT_:
 			Activate();
 			break;
@@ -1619,7 +1630,19 @@ BWindow::Zoom()
 	BDeskbar deskbar;
 	BRect deskbarFrame = deskbar.Frame();
 	bool isShiftDown = (modifiers() & B_SHIFT_KEY) != 0;
-	if (!isShiftDown && !deskbar.IsAutoHide()) {
+	// Beacon: a maximized window covers the whole screen when Deskbar is
+	// the LaunchPad, which pops up over it from the bottom edge
+	bool launchPad = false;
+	{
+		BMessage request(kMsgLocation);
+		BMessage reply;
+		if (BMessenger(kDeskbarSignature).SendMessage(&request, &reply,
+				500000, 500000) == B_OK)
+			launchPad = reply.GetBool("be:launchpad", false);
+	}
+	if (launchPad)
+		deskbarFrame.Set(0, 0, -1, -1);
+	if (!isShiftDown && !launchPad && !deskbar.IsAutoHide()) {
 		// remove area taken up by Deskbar unless hidden or shift is held down
 		switch (deskbar.Location()) {
 			case B_DESKBAR_TOP:
@@ -2611,6 +2634,49 @@ BWindow::MoveOnScreen(uint32 flags)
 }
 
 
+// Beacon: the program's 16 px icon, fetched once per team, for the
+// decorator's system menu button (WarpDecorator).
+static uint8 sProgramIcon[16 * 16 * 4];
+static bool sHasProgramIcon = false;
+static pthread_once_t sProgramIconOnce = PTHREAD_ONCE_INIT;
+
+
+static void
+_load_program_icon()
+{
+	app_info info;
+	if (be_app == NULL || be_app->GetAppInfo(&info) != B_OK)
+		return;
+	BBitmap icon(BRect(0, 0, 15, 15), B_RGBA32);
+	if (icon.InitCheck() != B_OK
+		|| BNodeInfo::GetTrackerIcon(&info.ref, &icon, B_MINI_ICON) != B_OK)
+		return;
+	const uint8* bits = (const uint8*)icon.Bits();
+	for (int32 y = 0; y < 16; y++)
+		memcpy(sProgramIcon + y * 16 * 4, bits + y * icon.BytesPerRow(), 16 * 4);
+	sHasProgramIcon = true;
+}
+
+
+static void
+_send_program_icon(BWindow* window)
+{
+	window_look look = window->Look();
+	if (look != B_TITLED_WINDOW_LOOK && look != B_DOCUMENT_WINDOW_LOOK
+		&& look != B_FLOATING_WINDOW_LOOK)
+		return;
+	pthread_once(&sProgramIconOnce, &_load_program_icon);
+	if (!sHasProgramIcon)
+		return;
+
+	BMessage settings(kMsgWindowIcon);
+	settings.AddData("be:warp icon", B_RAW_TYPE, sProgramIcon,
+		sizeof(sProgramIcon));
+	settings.AddString("be:warp title", window->Title());
+	window->SetDecoratorSettings(settings);
+}
+
+
 void
 BWindow::Show()
 {
@@ -2634,8 +2700,10 @@ BWindow::Show()
 			// in starting our looper
 			fThread = B_ERROR;
 			return;
-		} else
+		} else {
+			_send_program_icon(this);
 			Run();
+		}
 	}
 }
 
@@ -4163,6 +4231,199 @@ BWindow::_SendShowOrHideMessage()
 	fLink->StartMessage(AS_SHOW_OR_HIDE_WINDOW);
 	fLink->Attach<int32>(fShowLevel);
 	fLink->Flush();
+}
+
+
+/*!	Beacon: shows the OS/2 Warp style system menu, which app_server's
+	WarpDecorator requests with kMsgWindowSystemMenu when its system menu
+	button is clicked. A double-click on the button closes the window
+	(handled in app_server).
+*/
+void
+BWindow::_ShowSystemMenu(BMessage* message)
+{
+	static bool sMenuOpen = false;
+	if (sMenuOpen)
+		return;
+
+	BPoint where;
+	if (message->FindPoint("where", &where) != B_OK)
+		where = fFrame.LeftTop();
+	BRect button;
+	message->FindRect("frame", &button);
+
+	// A double-click on the system menu closes the window (the decorator
+	// sends B_QUIT_REQUESTED on the second click). The pop-up menu would
+	// take that second click, so wait one click interval first and give
+	// up if the button goes down again.
+	bigtime_t clickSpeed = 500000;
+	get_click_speed(&clickSpeed);
+	if (fTopView != NULL) {
+		bigtime_t until = system_time() + clickSpeed;
+		bool released = false;
+		while (system_time() < until) {
+			BPoint point;
+			uint32 buttons = 0;
+			fTopView->GetMouse(&point, &buttons, false);
+			if (buttons == 0)
+				released = true;
+			else if (released)
+				return;
+			snooze(10000);
+		}
+	}
+
+	enum {
+		kRestore = 1, kMove, kSize, kMinimize, kMaximize, kHide, kClose,
+		kWindowBase = 1000
+	};
+
+	// Zoom() remembers the frame it zoomed from; call the window
+	// maximized while its size differs from that frame.
+	bool zoomed = fPreviousFrame.IsValid()
+		&& (fFrame.Width() != fPreviousFrame.Width()
+			|| fFrame.Height() != fPreviousFrame.Height());
+	bool zoomable = (fFlags & B_NOT_ZOOMABLE) == 0;
+	bool resizable = (fFlags & B_NOT_RESIZABLE) == 0;
+	bool minimizable = (fFlags & B_NOT_MINIMIZABLE) == 0;
+	bool movable = (fFlags & B_NOT_MOVABLE) == 0;
+
+	BPopUpMenu* menu = new BPopUpMenu("system menu", false, false);
+	BMenuItem* item;
+
+	menu->AddItem(item = new BMenuItem("Restore", new BMessage(kRestore)));
+	item->SetEnabled(zoomable && zoomed);
+	menu->AddItem(item = new BMenuItem("Move", new BMessage(kMove)));
+	item->SetEnabled(movable);
+	menu->AddItem(item = new BMenuItem("Size", new BMessage(kSize)));
+	item->SetEnabled(resizable);
+	menu->AddItem(item = new BMenuItem("Minimize", new BMessage(kMinimize)));
+	item->SetEnabled(minimizable);
+	menu->AddItem(item = new BMenuItem("Maximize", new BMessage(kMaximize)));
+	item->SetEnabled(zoomable && !zoomed);
+	menu->AddItem(item = new BMenuItem("Hide", new BMessage(kHide)));
+	item->SetEnabled(minimizable);
+	menu->AddSeparatorItem();
+	menu->AddItem(item = new BMenuItem("Close", new BMessage(kClose),
+		'W'));
+	item->SetEnabled((fFlags & B_NOT_CLOSABLE) == 0);
+	menu->AddSeparatorItem();
+
+	// Window list: every listed window of every application, as in Warp's
+	// Window List; picking one brings it to the front.
+	BMenu* windowList = new BMenu("Window list");
+	int32 tokenCount = 0;
+	int32* tokens = get_token_list(-1, &tokenCount);
+	for (int32 i = 0; tokens != NULL && i < tokenCount; i++) {
+		bool seen = false;
+		for (int32 j = 0; j < i && !seen; j++)
+			seen = tokens[j] == tokens[i];
+		if (seen)
+			continue;
+		client_window_info* info = get_window_info(tokens[i]);
+		if (info == NULL)
+			continue;
+		if ((info->feel == B_NORMAL_WINDOW_FEEL
+				|| info->feel == kWindowScreenFeel)
+			&& info->show_hide_level <= 0 && info->name[0] != '\0') {
+			BMessage* pick = new BMessage(kWindowBase);
+			pick->AddInt32("token", info->server_token);
+			windowList->AddItem(new BMenuItem(info->name, pick));
+		}
+		free(info);
+	}
+	free(tokens);
+	if (windowList->CountItems() == 0) {
+		windowList->AddItem(item = new BMenuItem("(none)", NULL));
+		item->SetEnabled(false);
+	}
+	menu->AddItem(windowList);
+
+	sMenuOpen = true;
+	BRect clickToOpen = button.IsValid() ? button : BRect(where, where);
+	item = menu->Go(where, false, true, clickToOpen);
+	sMenuOpen = false;
+
+	uint32 command = 0;
+	int32 token = -1;
+	if (item != NULL && item->Message() != NULL) {
+		command = item->Message()->what;
+		item->Message()->FindInt32("token", &token);
+	}
+	delete menu;
+
+	switch (command) {
+		case kRestore:
+		case kMaximize:
+			Zoom();
+			break;
+		case kMove:
+			_TrackMoveOrSize(false);
+			break;
+		case kSize:
+			_TrackMoveOrSize(true);
+			break;
+		case kMinimize:
+		case kHide:
+			// Beacon has one way to put a window away: the Deskbar keeps
+			// it (Warp's Hide); Minimize does the same.
+			Minimize(true);
+			break;
+		case kClose:
+			PostMessage(B_QUIT_REQUESTED);
+			break;
+		case kWindowBase:
+			if (token >= 0) {
+				do_window_action(token, B_BRING_TO_FRONT, BRect(0, 0, 0, 0),
+					false);
+			}
+			break;
+		default:
+			break;
+	}
+}
+
+
+/*!	Beacon: the system menu's Move and Size: the window (or its bottom-right
+	corner) follows the mouse until a click.
+*/
+void
+BWindow::_TrackMoveOrSize(bool size)
+{
+	if (fTopView == NULL)
+		return;
+
+	BPoint start;
+	uint32 buttons;
+	fTopView->GetMouse(&start, &buttons, false);
+	fTopView->ConvertToScreen(&start);
+
+	BRect startFrame = fFrame;
+	bool pressed = false;
+	while (true) {
+		BPoint point;
+		fTopView->GetMouse(&point, &buttons, false);
+		fTopView->ConvertToScreen(&point);
+
+		if (buttons != 0)
+			pressed = true;
+		else if (pressed)
+			break;
+
+		BPoint delta = point - start;
+		if (size) {
+			float width = std::max(startFrame.Width() + delta.x, 20.0f);
+			float height = std::max(startFrame.Height() + delta.y, 20.0f);
+			if (width != fFrame.Width() || height != fFrame.Height())
+				ResizeTo(width, height);
+		} else {
+			BPoint to = startFrame.LeftTop() + delta;
+			if (to != fFrame.LeftTop())
+				MoveTo(to);
+		}
+		UpdateIfNeeded();
+		snooze(15000);
+	}
 }
 
 

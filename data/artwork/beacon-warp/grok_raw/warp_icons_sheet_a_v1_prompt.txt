@@ -1,0 +1,26 @@
+Use your image_gen tool (do not write code to draw). Make ONE small image, the lowest resolution you can (about 768x768), and save it in this folder as icons_sheet.png. Do not run other commands or touch other files.
+
+Original artwork inspired by the general style of mid-90s desktop icons; do not copy any existing icon. No logos, no brand names, no company marks, no letters or words anywhere.
+
+The image is an icon sheet: a solid pure magenta (#FF00FF) background, with 16 icons laid out on an even 4 columns x 4 rows grid, each icon centered in its own cell with plenty of clear magenta space around it (no grid lines, no borders, no text, no labels, no drop shadows on the background). Style: chunky low-resolution pixel-art icons meant to be shown at 32x32 pixels, bold simple silhouettes, a soft slightly 3D look with light coming from the top left (light top-left edges, darker bottom-right edges), a limited VGA-like palette of greys, dark navy, teal, warm yellow, brick red and leaf green. No thin black outlines around the icons.
+
+Row 1, left to right:
+1. Beacon menu button: a small round-topped lighthouse lamp room glowing warm yellow, with three short light rays fanning out to the upper right, on a short navy base.
+2. Home: a teal folder seen at a slight angle, with a small red-roofed house standing in front of its lower right corner.
+3. Terminal: a squat dark-navy console box seen from slightly above, with a green blinking block cursor and a short green prompt line on its dark screen, a light grey rim.
+4. Setup: a pair of teal slider controls (two vertical tracks with yellow knobs at different heights) crossed by a small grey screwdriver lying diagonally.
+Row 2, left to right:
+5. Find: a pair of navy binoculars tilted to the left, the two lenses glinting teal.
+6. Lockup: a large warm-yellow padlock, closed, with a small grey key hanging from its keyhole on a short ring, no monitor.
+7. Shut down: a round grey wall switch plate with a brick-red rocker switch and a small yellow crescent moon above it.
+8. Window List: a tall light grey clipboard-style panel with four short horizontal rows, each row has a tiny teal square on its left and a grey bar to the right; the top row is highlighted navy.
+Row 3, left to right:
+9. Shredder, empty: a rounded teal cylinder-shaped bin with a dark slot in its rounded lid and nothing coming out.
+10. Shredder, holding files: the same rounded teal bin, with white paper strips curling out over the top of its lid.
+11. Running indicator: one very small round glowing leaf-green LED lamp, a tiny dot with a pale highlight in its top-left, occupying only the center tenth of its cell.
+12. Default program: a small light grey window with a navy title strip and, in its body, a yellow four-point sparkle.
+Row 4, left to right:
+13. Drawer arrow UP: a solid dark charcoal-grey triangle pointing straight up, with a slight lighter top-left edge, occupying the middle third of its cell.
+14. Drawer arrow DOWN: the same dark charcoal-grey triangle pointing straight down.
+15. Applications: a warm-yellow drawer box, half pulled out, with three tiny colored squares (teal, red, green) inside it.
+16. Help: a round navy life-ring buoy with two warm-yellow bands, no letters.

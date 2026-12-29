@@ -60,7 +60,9 @@ relocate_rela(image_t* rootImage, image_t* image, Elf64_Rela* rel,
 							? image->dso_tls_id : symbolImage->dso_tls_id;
 				break;
 			case R_RISCV_TLS_DTPREL64:
-				relocValue = symAddr;
+				// psABI: S + A - TLS_DTV_OFFSET, like the values the static
+				// linker writes for local TLS symbols (see elf_tls.cpp).
+				relocValue = symAddr + rel[i].r_addend - TLS_DTV_OFFSET;
 				break;
 			default:
 				TRACE(("unhandled relocation type %d\n", type));

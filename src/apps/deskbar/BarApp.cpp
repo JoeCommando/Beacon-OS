@@ -35,8 +35,11 @@ All rights reserved.
 
 
 #include "BarApp.h"
+#include "LaunchPad.h"
+#include "WindowListWindow.h"
 
 #include <locale.h>
+#include <string.h>
 #include <strings.h>
 
 #include <AppFileInfo.h>
@@ -50,6 +53,7 @@ All rights reserved.
 #include <File.h>
 #include <FindDirectory.h>
 #include <IconUtils.h>
+#include <InterfaceDefs.h>
 #include <Locale.h>
 #include <Message.h>
 #include <Messenger.h>
@@ -57,6 +61,7 @@ All rights reserved.
 #include <Path.h>
 #include <Roster.h>
 
+#include <DecorInfo.h>
 #include <DeskbarPrivate.h>
 #include <RosterPrivate.h>
 #include "tracker_private.h"
@@ -99,7 +104,8 @@ TBarApp::TBarApp()
 	BServer(kDeskbarSignature, true, NULL),
 	fSettingsFile(NULL),
 	fClockSettingsFile(NULL),
-	fPreferencesWindow(NULL)
+	fPreferencesWindow(NULL),
+	fWindowList(NULL)
 {
 	InitSettings();
 	InitIconPreloader();
@@ -224,6 +230,14 @@ TBarApp::SaveSettings()
 		prefs.AddBool("alwaysOnTop", fSettings.alwaysOnTop);
 		prefs.AddBool("autoRaise", fSettings.autoRaise);
 		prefs.AddBool("autoHide", fSettings.autoHide);
+		// Beacon: LaunchPad
+		prefs.AddBool("launchPad", fSettings.launchPad);
+		prefs.AddBool("lpVertical", fSettings.lpVertical);
+		prefs.AddBool("lpSmallIcons", fSettings.lpSmallIcons);
+		prefs.AddBool("lpLabels", fSettings.lpLabels);
+		prefs.AddBool("lpFloat", fSettings.lpFloat);
+		prefs.AddPoint("lpLocation", fSettings.lpLocation);
+		prefs.AddInt32("beaconTheme", fSettings.theme);
 
 		prefs.Flatten(fSettingsFile);
 	}
@@ -236,6 +250,63 @@ TBarApp::SaveSettings()
 		prefs.AddBool("showTimeZone", fClockSettings.showTimeZone);
 
 		prefs.Flatten(fClockSettingsFile);
+	}
+}
+
+
+/*!	Beacon: switches the whole desktop look (Beacon menu > Theme).
+
+	Every part uses a mechanism that already exists, so it all applies live
+	and per user: the LaunchPad / classic Deskbar switch (kMsgLaunchPadSetting,
+	which also tells Tracker to hide or show the desktop Trash and saves
+	Deskbar's settings), the decorator through DecorInfoUtility (app_server
+	saves it in the user's decorator_settings) and the window tab colour
+	through set_ui_colors() (saved by app_server in the user's settings).
+	Deskbar's window is never closed, so a menu is always there to switch
+	back.
+*/
+void
+TBarApp::_SetTheme(int32 theme)
+{
+	BMessage layout(kMsgLaunchPadSetting);
+	layout.AddString("name", "launchPad");
+	layout.AddBool("value", theme != kBeaconThemeHaiku);
+	MessageReceived(&layout);
+		// sets the theme, the decorator and the tab colour, lays the bar
+		// out again, informs Tracker, saves the settings and refreshes the
+		// preferences window
+}
+
+
+/*static*/ void
+TBarApp::_ApplyThemeDecorator(int32 theme)
+{
+	BPrivate::DecorInfoUtility decorators;
+	BPrivate::DecorInfo* decor = theme == kBeaconThemeHaiku
+		? decorators.FindDecorator("Default")
+			// Haiku's built-in decorator
+		: decorators.DefaultDecorator();
+			// WarpDecorator when installed (see DecorInfo.cpp)
+	if (decor != NULL && !decorators.IsCurrentDecorator(decor)) {
+		status_t status = decorators.SetDecorator(decor);
+		if (status != B_OK) {
+			fprintf(stderr, "Deskbar: could not set the decorator: %s\n",
+				strerror(status));
+		}
+	}
+
+	// The tab colour is swapped only while it is the other theme's default,
+	// so a colour the user picked in Appearance is kept.
+	static const rgb_color kBeaconTabColor = { 160, 192, 255, 255 };
+	static const rgb_color kHaikuTabColor = { 255, 203, 0, 255 };
+	rgb_color from = theme == kBeaconThemeHaiku
+		? kBeaconTabColor : kHaikuTabColor;
+	rgb_color to = theme == kBeaconThemeHaiku
+		? kHaikuTabColor : kBeaconTabColor;
+	if (ui_color(B_WINDOW_TAB_COLOR) == from) {
+		BMessage colors;
+		colors.AddColor(ui_color_name(B_WINDOW_TAB_COLOR), to);
+		set_ui_colors(&colors);
 	}
 }
 
@@ -290,6 +361,15 @@ TBarApp::InitSettings()
 	settings.alwaysOnTop = fDefaultSettings.alwaysOnTop = false;
 	settings.autoRaise = fDefaultSettings.autoRaise = false;
 	settings.autoHide = fDefaultSettings.autoHide = false;
+	// Beacon: the OS/2 Warp 3-style LaunchPad is the default look
+	settings.launchPad = fDefaultSettings.launchPad = true;
+	settings.lpVertical = fDefaultSettings.lpVertical = false;
+	settings.lpSmallIcons = fDefaultSettings.lpSmallIcons = false;
+	settings.lpLabels = fDefaultSettings.lpLabels = true;
+	settings.lpFloat = fDefaultSettings.lpFloat = true;
+	settings.lpLocation = fDefaultSettings.lpLocation = BPoint(-1, -1);
+	// Beacon: "Alternate Universe" is the default theme
+	settings.theme = fDefaultSettings.theme = kBeaconThemeAlternateUniverse;
 
 	clock_settings clock;
 	clock.showSeconds = false;
@@ -364,6 +444,24 @@ TBarApp::InitSettings()
 				fDefaultSettings.autoRaise);
 			settings.autoHide = prefs.GetBool("autoHide",
 				fDefaultSettings.autoHide);
+			// Beacon: LaunchPad
+			settings.launchPad = prefs.GetBool("launchPad",
+				fDefaultSettings.launchPad);
+			settings.lpVertical = prefs.GetBool("lpVertical",
+				fDefaultSettings.lpVertical);
+			settings.lpSmallIcons = prefs.GetBool("lpSmallIcons",
+				fDefaultSettings.lpSmallIcons);
+			settings.lpLabels = prefs.GetBool("lpLabels",
+				fDefaultSettings.lpLabels);
+			settings.lpFloat = prefs.GetBool("lpFloat",
+				fDefaultSettings.lpFloat);
+			// Beacon: the theme follows the LaunchPad switch, so a missing
+			// or unknown beaconTheme means Alternate Universe unless an old
+			// setting chose the classic Deskbar
+			settings.theme = settings.launchPad
+				? kBeaconThemeAlternateUniverse : kBeaconThemeHaiku;
+			settings.lpLocation = prefs.GetPoint("lpLocation",
+				fDefaultSettings.lpLocation);
 		}
 
 		// constrain width setting within limits
@@ -711,6 +809,96 @@ TBarApp::MessageReceived(BMessage* message)
 			run_be_about();
 			break;
 
+		// Beacon: LaunchPad and the Warp-style Window List
+		case kMsgShowWindowList:
+			if (fWindowList == NULL)
+				fWindowList = new TWindowListWindow();
+			if (fWindowList->Lock()) {
+				fWindowList->Toggle();
+				fWindowList->Unlock();
+			}
+			break;
+
+		case kMsgLaunchPadSetting:
+		{
+			const char* name;
+			bool value;
+			if (message->FindString("name", &name) != B_OK)
+				break;
+			if (message->FindBool("value", &value) != B_OK) {
+				// from a check box in the preferences window
+				int32 controlValue;
+				if (message->FindInt32("be:value", &controlValue) != B_OK)
+					break;
+				value = controlValue != 0;
+			}
+			if (strcmp(name, "launchPad") == 0) {
+				fSettings.launchPad = value;
+				// Beacon: the LaunchPad switch and the theme are one setting
+				// (also from "Use classic Deskbar" and the preferences)
+				fSettings.theme = value
+					? kBeaconThemeAlternateUniverse : kBeaconThemeHaiku;
+				_ApplyThemeDecorator(fSettings.theme);
+				// Tracker hides the desktop Trash while the LaunchPad (with
+				// its Shredder) is in use (kBeaconLaunchPadChanged)
+				BMessage trash('BLpc');
+				trash.AddBool("launchPad", value);
+				BMessenger(kTrackerSignature).SendMessage(&trash);
+			}
+			else if (strcmp(name, "lpVertical") == 0)
+				fSettings.lpVertical = value;
+			else if (strcmp(name, "lpSmallIcons") == 0)
+				fSettings.lpSmallIcons = value;
+			else if (strcmp(name, "lpLabels") == 0)
+				fSettings.lpLabels = value;
+			else if (strcmp(name, "lpFloat") == 0)
+				fSettings.lpFloat = value;
+			else
+				break;
+
+			if (fBarWindow->Lock()) {
+				fBarView->LaunchPadSettingsChanged();
+				fBarWindow->Unlock();
+			}
+			SaveSettings();
+			if (fPreferencesWindow != NULL) {
+				BMessage changed(kStateChanged);
+				fPreferencesWindow->PostMessage(&changed);
+			}
+			break;
+		}
+
+		case kMsgShowShutdownAlert:
+			TLaunchPadView::ShowShutdownAlert();
+			break;
+
+		case kMsgSetTheme:
+			_SetTheme(message->GetInt32("theme",
+				kBeaconThemeAlternateUniverse));
+			break;
+
+		case kMsgLaunchPadDoKind:
+		{
+			// a LaunchPad built-in object chosen from the Beacon menu
+			LPItem item(message->GetInt32("kind", kLPFile));
+			if (item.Kind() != kLPFile)
+				TLaunchPadView::PerformAction(&item);
+			break;
+		}
+
+		case kMsgShutdownChoice:
+		{
+			// from the LaunchPad's Warp-style Shut down alert:
+			// 0 = Cancel, 1 = Restart, 2 = OK (shut down)
+			int32 which = message->GetInt32("which", 0);
+			if (which == 0)
+				break;
+			BMessage shutdown(which == 1 ? kRebootSystem : kShutdownSystem);
+			shutdown.AddBool("confirm", false);
+			PostMessage(&shutdown);
+			break;
+		}
+
 		case B_LOCALE_CHANGED:
 		{
 			BLocaleRoster::Default()->Refresh();
@@ -737,6 +925,25 @@ TBarApp::MessageReceived(BMessage* message)
 			BApplication::MessageReceived(message);
 			break;
 	}
+}
+
+
+BHandler*
+TBarApp::ResolveSpecifier(BMessage* message, int32 index,
+	BMessage* specifier, int32 what, const char* property)
+{
+	// Beacon: the LaunchPad window is titled "LaunchPad", but scripts and
+	// the input_server still ask for the window "Deskbar" (its shelf)
+	const char* name;
+	if (what == B_NAME_SPECIFIER && strcmp(property, "Window") == 0
+		&& specifier->FindString("name", &name) == B_OK
+		&& strcmp(name, "Deskbar") == 0) {
+		message->PopSpecifier();
+		return fBarWindow;
+	}
+
+	return BServer::ResolveSpecifier(message, index, specifier, what,
+		property);
 }
 
 

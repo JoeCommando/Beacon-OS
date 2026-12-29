@@ -57,6 +57,9 @@ public:
 	virtual	void				MessageReceived(BMessage* message);
 	virtual	void				Minimize(bool minimize);
 	virtual	void				FrameResized(float width, float height);
+	virtual	void				FrameMoved(BPoint origin);
+
+			void				UpdateLaunchPadLook();
 
 			void				SaveSettings();
 			TBarView*			BarView() const { return fBarView; };

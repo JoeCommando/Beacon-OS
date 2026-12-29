@@ -87,6 +87,9 @@ const uint32 kUpdatePreferences = 'Pref';
 // realign replicants message constant
 const uint32 kRealignReplicants = 'Algn';
 
+// Beacon: Beacon menu > Theme; "theme" (int32, kBeaconTheme*)
+const uint32 kMsgSetTheme = 'BThm';
+
 /* --------------------------------------------- */
 
 class BBitmap;
@@ -95,6 +98,7 @@ class BList;
 class PreferencesWindow;
 class TBarView;
 class TBarWindow;
+class TWindowListWindow;
 
 
 class BarTeamInfo {
@@ -141,6 +145,9 @@ public:
 	virtual	bool					QuitRequested();
 	virtual	void					MessageReceived(BMessage* message);
 	virtual	void					RefsReceived(BMessage* refs);
+	virtual	BHandler*				ResolveSpecifier(BMessage* message,
+										int32 index, BMessage* specifier,
+										int32 what, const char* property);
 
 			desk_settings*			Settings() { return &fSettings; }
 			desk_settings*			DefaultSettings()
@@ -168,6 +175,10 @@ private:
 			void					InitSettings();
 			void					SaveSettings();
 
+			// Beacon: Beacon menu > Theme
+			void					_SetTheme(int32 theme);
+			static	void			_ApplyThemeDecorator(int32 theme);
+
 			void					ShowPreferencesWindow();
 			void					QuitPreferencesWindow();
 
@@ -187,6 +198,7 @@ private:
 			desk_settings			fDefaultSettings;
 			clock_settings			fClockSettings;
 			PreferencesWindow*		fPreferencesWindow;
+			TWindowListWindow*		fWindowList;
 
 	static	BLocker					sSubscriberLock;
 	static	BList					sBarTeamInfoList;

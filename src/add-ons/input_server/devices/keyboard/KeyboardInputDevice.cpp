@@ -336,6 +336,19 @@ KeyboardDevice::_ControlThread()
 			ctrlAltDelPressed = true;
 		}
 
+		// Beacon: Ctrl+Esc opens the OS/2 Warp-style Window List in Deskbar
+		// (the key press is not passed on to the focused window)
+		if (isKeyDown && keycode == 0x01 // ESCAPE KEY
+			&& (states[fControlKey >> 3] & (1 << (7 - (fControlKey & 0x7))))
+			&& !(states[fCommandKey >> 3]
+				& (1 << (7 - (fCommandKey & 0x7))))) {
+			BMessenger deskbar("application/x-vnd.Be-TSKB");
+			if (deskbar.IsValid()) {
+				deskbar.SendMessage('WLst');
+				continue;
+			}
+		}
+
 		if (ctrlAltDelPressed) {
 			if (fOwner->fTeamMonitorWindow != NULL) {
 				BMessage message(kMsgCtrlAltDelPressed);

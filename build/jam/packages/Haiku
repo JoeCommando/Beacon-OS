@@ -275,6 +275,10 @@ AddFilesToPackage data trust_db : haiku-2019.pub ;
 # servers
 AddFilesToPackage servers : $(SYSTEM_SERVERS) ;
 
+# Beacon: the OS/2 Warp 3 style decorator, the default for new installs
+# (DecorManager); the others stay selectable in haiku_extras
+AddFilesToPackage add-ons decorators : WarpDecorator ;
+
 # apps
 AddFilesToPackage :
 	runtime_loader

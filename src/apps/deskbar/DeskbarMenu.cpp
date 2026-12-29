@@ -49,6 +49,7 @@ All rights reserved.
 #include "BarView.h"
 #include "DeskbarUtils.h"
 #include "IconMenuItem.h"
+#include "LaunchPad.h"
 #include "MountMenu.h"
 #include "RecentItems.h"
 #include "StatusView.h"
@@ -270,6 +271,22 @@ B_TRANSLATE_MARK_VOID("About this system")
 	item->SetEnabled(!dragging);
 	AddItem(item);
 
+	bool launchPad = fBarView != NULL && fBarView->LaunchPad();
+	if (launchPad) {
+		// Beacon: the LaunchPad's Warp 3 objects live in this menu
+		item = new BMenuItem(B_TRANSLATE("Window List"),
+			new BMessage(kMsgShowWindowList));
+		item->SetTarget(be_app);
+		AddItem(item);
+
+		BMessage* lockup = new BMessage(kMsgLaunchPadDoKind);
+		lockup->AddInt32("kind", kLPLockup);
+		item = new BMenuItem(B_TRANSLATE("Lockup"), lockup);
+		item->SetTarget(be_app);
+		item->SetEnabled(!dragging);
+		AddItem(item);
+	}
+
 	item = new BMenuItem(B_TRANSLATE("Show replicants"),
 		new BMessage(kToggleDraggers));
 	item->SetEnabled(!dragging);
@@ -290,6 +307,29 @@ B_TRANSLATE_MARK_VOID("About this system")
 	item = new BMenuItem(menuLabel, new BMessage(kConfigShow));
 	item->SetTarget(be_app);
 	AddItem(item);
+
+	// Beacon: Theme, in the LaunchPad and the classic Deskbar alike, so the
+	// user can always switch back
+	BMenu* themeMenu = new BMenu(B_TRANSLATE("Theme"));
+	themeMenu->SetRadioMode(true);
+	int32 currentTheme = static_cast<TBarApp*>(be_app)->Settings()->theme;
+	struct {
+		const char*	label;
+		int32		theme;
+	} themes[] = {
+		{ B_TRANSLATE("Alternate Universe"), kBeaconThemeAlternateUniverse },
+		{ B_TRANSLATE("Original Haiku"), kBeaconThemeHaiku },
+	};
+	for (size_t i = 0; i < sizeof(themes) / sizeof(themes[0]); i++) {
+		BMessage* message = new BMessage(kMsgSetTheme);
+		message->AddInt32("theme", themes[i].theme);
+		item = new BMenuItem(themes[i].label, message);
+		item->SetMarked(themes[i].theme == currentTheme);
+		item->SetEnabled(!dragging);
+		themeMenu->AddItem(item);
+	}
+	themeMenu->SetTargetForItems(be_app);
+	AddItem(themeMenu);
 
 	AddSeparatorItem();
 
@@ -318,9 +358,19 @@ B_TRANSLATE_MARK_VOID("About this system")
 
 	shutdownMenu->SetTargetForItems(be_app);
 
-	BMessage* message = new BMessage(kShutdownSystem);
-	message->AddBool("confirm", true);
-	AddItem(new BMenuItem(shutdownMenu, message));
+	if (launchPad) {
+		// Beacon: Warp-style Shut down dialog (OK / Restart / Cancel)
+		delete shutdownMenu;
+		item = new BMenuItem(B_TRANSLATE("Shut down" B_UTF8_ELLIPSIS),
+			new BMessage(kMsgShowShutdownAlert));
+		item->SetTarget(be_app);
+		item->SetEnabled(!dragging);
+		AddItem(item);
+	} else {
+		BMessage* message = new BMessage(kShutdownSystem);
+		message->AddBool("confirm", true);
+		AddItem(new BMenuItem(shutdownMenu, message));
+	}
 
 	fAddState = kAddingRecents;
 
@@ -386,6 +436,10 @@ TDeskbarMenu::ResetTargets()
 				case kShowDayOfWeek:
 				case kShowTimeZone:
 				case kGetClockSettings:
+				// Beacon: the LaunchPad's objects in this menu
+				case kMsgShowWindowList:
+				case kMsgShowShutdownAlert:
+				case kMsgLaunchPadDoKind:
 					item->SetTarget(be_app);
 					break;
 			}

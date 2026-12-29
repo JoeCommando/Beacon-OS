@@ -85,13 +85,16 @@ TLSBlockTemplate::SetBaseAddress(addr_t baseAddress)
 TLSBlock
 TLSBlockTemplate::CreateBlock()
 {
-	void* pointer = malloc(fMemorySize + TLS_DTV_OFFSET);
+	// Beacon: the block starts at the TLS image. DTP-relative offsets are
+	// biased by -TLS_DTV_OFFSET (RISC-V psABI), both the ones the static
+	// linker resolves and the DTPREL relocations we write, and TLSBlock's
+	// operator+ adds TLS_DTV_OFFSET back.
+	void* pointer = malloc(fMemorySize);
 	if (pointer == NULL)
 		return TLSBlock();
-	memset(pointer, 0, TLS_DTV_OFFSET);
-	memcpy((char*)pointer + TLS_DTV_OFFSET, fAddress, fFileSize);
+	memcpy(pointer, fAddress, fFileSize);
 	if (fMemorySize > fFileSize)
-		memset((char*)pointer + TLS_DTV_OFFSET + fFileSize, 0, fMemorySize - fFileSize);
+		memset((char*)pointer + fFileSize, 0, fMemorySize - fFileSize);
 	return TLSBlock(pointer);
 }
 

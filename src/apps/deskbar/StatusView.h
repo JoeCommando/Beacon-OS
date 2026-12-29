@@ -79,8 +79,15 @@ public:
 		virtual	void				MouseDown(BPoint point);
 		virtual	void				MessageReceived(BMessage*);
 		virtual	void				GetPreferredSize(float*, float*);
+		virtual	void				Draw(BRect updateRect);
 
 				void				AdjustPlacement();
+				// Beacon: the LaunchPad stacks the clock under the icons
+				bool				LaunchPadStacked() const;
+				void				PlaceLaunchPadClock();
+				void				PlaceClockAlone();
+					// Beacon: places the clock when the tray has
+					// no replicants
 				void				ShowReplicantMenu(BPoint);
 
 				TTimeView*			Time() const { return fTime; }

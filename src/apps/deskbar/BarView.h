@@ -73,6 +73,7 @@ class TReplicantTray;
 class TDragRegion;
 class TResizeControl;
 class TInlineScrollView;
+class TLaunchPadView;
 class TTeamMenuItem;
 
 class TBarView : public BView {
@@ -101,6 +102,16 @@ public:
 
 			void			RaiseDeskbar(bool raise);
 			void			HideDeskbar(bool hide);
+
+	// Beacon: OS/2 Warp 3-style LaunchPad mode. While it is on, the
+	// placement methods below report a horizontal mini Deskbar (that is
+	// how the status tray lays itself out) and the real placement settings
+	// are kept for the classic Deskbar.
+			bool			LaunchPad() const;
+			void			LaunchPadSettingsChanged();
+			void			PlaceLaunchPad();
+			bool			LaunchPadVertical() const;
+			TLaunchPadView*	LaunchPadView() const { return fLaunchPadView; }
 
 	// window placement methods
 			bool			Vertical() const;
@@ -183,6 +194,7 @@ private:
 			void			PlaceApplicationBar();
 
 			void			_ChangeState(BMessage* message);
+			void			_PositionLaunchPad(BRect screenFrame);
 
 			TBarApp*			fBarApp;
 			TBarWindow*			fBarWindow;
@@ -211,6 +223,10 @@ private:
 			BMessageFilter*	fMouseFilter;
 
 			float			fTabHeight;
+
+			TLaunchPadView*	fLaunchPadView;
+			BRect			fLaunchPadSeparator;
+			BRect			fLaunchPadBlock;
 };
 
 

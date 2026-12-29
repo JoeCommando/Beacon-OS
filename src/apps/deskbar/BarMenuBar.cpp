@@ -51,6 +51,7 @@ All rights reserved.
 #include "BarWindow.h"
 #include "DeskbarMenu.h"
 #include "DeskbarUtils.h"
+#include "LaunchPad.h"
 #include "ResourceSet.h"
 #include "StatusView.h"
 #include "TeamMenu.h"
@@ -173,22 +174,30 @@ TBarMenuBar::TBarMenuBar(BRect frame, const char* name, TBarView* barView)
 		}
 	}
 
-	data = icon != NULL ? NULL : AppResSet()->FindResource(B_VECTOR_ICON_TYPE,
-		R_LeafLogoBitmap, &dataSize);
+	// Haiku's leaf: the fallback, and (Beacon) the "Original Haiku" theme's
+	// button art
+	BBitmap* leaf = NULL;
+	data = AppResSet()->FindResource(B_VECTOR_ICON_TYPE, R_LeafLogoBitmap,
+		&dataSize);
 	if (data != NULL) {
 		// seems valid, scale bitmap according to be_bold_font size
 		float width = std::max(63.f, ceilf(63 * be_bold_font->Size() / 12.f));
 		float height = std::max(22.f, ceilf(22 * be_bold_font->Size() / 12.f));
-		icon = new BBitmap(BRect(0, 0, width - 1, height - 1), B_RGBA32);
-		if (icon->InitCheck() != B_OK
-			|| BIconUtils::GetVectorIcon((const uint8*)data, dataSize, icon)
+		leaf = new BBitmap(BRect(0, 0, width - 1, height - 1), B_RGBA32);
+		if (leaf->InitCheck() != B_OK
+			|| BIconUtils::GetVectorIcon((const uint8*)data, dataSize, leaf)
 					!= B_OK) {
-			delete icon;
-			icon = NULL;
+			delete leaf;
+			leaf = NULL;
 		}
+	}
+	if (icon == NULL) {
+		icon = leaf;
+		leaf = NULL;
 	}
 
 	fDeskbarMenuItem = new TBarMenuTitle(0.0f, 0.0f, icon, beMenu, fBarView);
+	fDeskbarMenuItem->SetLeafIcon(leaf);
 	AddItem(fDeskbarMenuItem);
 }
 
@@ -309,6 +318,10 @@ void
 TBarMenuBar::Draw(BRect updateRect)
 {
 	// skip the fancy BMenuBar drawing code
+	LaunchPadLog("menu bar Draw: update %.0f,%.0f-%.0f,%.0f bounds "
+		"%.0f,%.0f-%.0f,%.0f items %" B_PRId32, updateRect.left,
+		updateRect.top, updateRect.right, updateRect.bottom, Bounds().left,
+		Bounds().top, Bounds().right, Bounds().bottom, CountItems());
 	BMenu::Draw(updateRect);
 }
 

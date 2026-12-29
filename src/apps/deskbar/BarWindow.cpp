@@ -107,7 +107,49 @@ TBarWindow::TBarWindow()
 	RemoveShortcut('H', B_COMMAND_KEY | B_CONTROL_KEY);
 	AddShortcut('F', B_COMMAND_KEY, new BMessage(kFindButton));
 
+	if (settings->launchPad)
+		UpdateLaunchPadLook();
+
 	SetSizeLimits();
+}
+
+
+/*!	Beacon: as the LaunchPad, Deskbar is a borderless pad fixed at the
+	bottom centre of the screen. It is an ordinary window (others may cover
+	it); TLaunchPadView pops it up from the bottom screen edge. As the
+	classic Deskbar it is a borderless, fixed bar.
+*/
+void
+TBarWindow::UpdateLaunchPadLook()
+{
+	desk_settings* settings = fBarApp->Settings();
+	uint32 lpFlags = B_NOT_MOVABLE | B_NOT_RESIZABLE | B_AVOID_FRONT
+		| B_NOT_V_RESIZABLE;
+
+	if (settings->launchPad) {
+		// no title tab and no dragging, "not yet": the movable floating
+		// palette (lpLocation, lpFloat) is kept in the code but not offered
+		SetLook(B_NO_BORDER_WINDOW_LOOK);
+		SetTitle(B_TRANSLATE("LaunchPad"));
+		SetFlags((Flags() & ~lpFlags) | B_NOT_MOVABLE | B_NOT_RESIZABLE);
+		SetFeel(B_NORMAL_WINDOW_FEEL);
+	} else {
+		SetLook(B_BORDERED_WINDOW_LOOK);
+		SetTitle("Deskbar");
+		SetFlags((Flags() & ~lpFlags) | B_NOT_MOVABLE | B_AVOID_FRONT
+			| B_NOT_V_RESIZABLE);
+		SetFeel(settings->alwaysOnTop ? B_FLOATING_ALL_WINDOW_FEEL
+			: B_NORMAL_WINDOW_FEEL);
+	}
+}
+
+
+void
+TBarWindow::FrameMoved(BPoint origin)
+{
+	BWindow::FrameMoved(origin);
+	// Beacon: the LaunchPad is fixed at the bottom centre for now, so
+	// lpLocation is no longer updated here (see UpdateLaunchPadLook())
 }
 
 
@@ -398,6 +440,9 @@ TBarWindow::GetLocation(BMessage* message)
 	BMessage reply('rply');
 	reply.AddInt32("location", (int32)DeskbarLocation());
 	reply.AddBool("expanded", fBarView->ExpandoState());
+	// Beacon: BWindow's zoom lets maximized windows cover the LaunchPad
+	// (it pops up over them), but keeps clear of the classic Deskbar
+	reply.AddBool("be:launchpad", fBarView->LaunchPad());
 
 	message->SendReply(&reply);
 }
@@ -677,6 +722,11 @@ TBarWindow::IsShowingMenu() const
 void
 TBarWindow::SetSizeLimits()
 {
+	if (fBarApp->Settings()->launchPad) {
+		BWindow::SetSizeLimits(0, B_SIZE_UNLIMITED, 0, B_SIZE_UNLIMITED);
+		return;
+	}
+
 	BRect screenFrame = (BScreen(this)).Frame();
 	bool setToHiddenSize = fBarApp->Settings()->autoHide
 		&& fBarView->IsHidden() && !fBarView->DragRegion()->IsDragging();

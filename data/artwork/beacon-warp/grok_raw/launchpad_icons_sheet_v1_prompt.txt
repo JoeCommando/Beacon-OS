@@ -1,0 +1,19 @@
+Use your image_gen tool (do not write code to draw). Make ONE small image, the lowest resolution you can (about 512x384), and save it in this folder as icons_sheet.png. Do not run other commands or touch other files.
+
+The image is an icon sheet: a solid pure magenta (#FF00FF) background, with 12 icons laid out on an even 4 columns x 3 rows grid, each icon centered in its own cell with clear magenta space around it (no grid lines, no borders, no text, no labels, no shadows on the background). Original art in the style of 1994 OS/2 Warp 3 desktop icons: crisp low-resolution pixel-art icons meant for 32x32 pixels, bold clean shapes, a limited palette of greys, navy blue, teal, yellow and red, a light top-left highlight and dark bottom-right shading, slightly 3D. No logos, no brand names, no letters, no outlines around the icon edge if avoidable.
+
+Row 1, left to right:
+1. Lockup: a grey CRT monitor with a yellow closed padlock in front of it.
+2. Find: a large magnifying glass over a small sheet of paper.
+3. Shredder: a desktop paper shredder, a sheet of paper going in at the top and strips coming out of the bottom.
+4. Window List: three small overlapping program windows with navy title bars, stacked diagonally.
+Row 2, left to right:
+5. Shut down: a grey computer with a red power button and a small crescent moon.
+6. Programs: an open yellow folder with a small window and a small gear sticking out of it.
+7. Generic program: a single small program window with a navy title bar and a teal grey body.
+8. System setup: a grey folder with a small wrench and a small slider control on it.
+Row 3, left to right:
+9. Drawer tab arrow pointing UP: a small grey raised 3D triangle pointing up (fills only the middle third of its cell).
+10. Drawer tab arrow pointing DOWN: the same triangle pointing down.
+11. Home folder: a yellow closed folder with a small house on it.
+12. Help: a closed blue book with a yellow question-mark-free bookmark ribbon (no letters).

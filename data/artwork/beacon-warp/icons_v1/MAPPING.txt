@@ -1,0 +1,78 @@
+Beacon Warp-style icon set, 2026-12-17
+=======================================
+
+Own art, made with Grok image_gen (two batched sheets, see ../credit_log.txt
+and ../grok_raw/warp_icons_sheet_a_v1* and warp_icons_sheet_b_v1*). The
+prompts asked for "original artwork inspired by the general style of mid-90s
+desktop icons; do not copy any existing icon", with no logos, names or
+letters. Each icon was given its own metaphor (binoculars for Find, a
+padlock with a key for Lockup, a wall switch for Shut down, a round teal bin
+for the Shredder, a lighthouse for the Beacon menu, ...).
+
+Cut with ../cut_warp_icons.py (key colour measured from the sheet, despill,
+premultiplied box downscale, stray-pixel count per icon: all 0 except the
+beacon's light rays, which are meant to be separate dots).
+contact_sheet.png shows the whole set, with the old v1 icon beside each one
+it replaces.
+
+
+1. Wired into Deskbar now (src/apps/deskbar/icons.rdef, 'RAWT' 100-137)
+-----------------------------------------------------------------------
+
+new (launchpad_v2/ unless noted)  replaces (launchpad_v1/)  used for
+beacon                            -                         LaunchPad icon
+                                                            "beacon" (spare:
+                                                            the Beacon menu
+                                                            button keeps the
+                                                            classic wordmark)
+home                              home                      docked Home
+terminal                          - (app's own icon)        docked Terminal
+setup                             setup                     docked Setup
+find                              find                      Find object kind
+lockup                            lockup                    Lockup object kind
+shutdown                          shutdown                  Shut down kind
+windowlist                        windowlist                Window List kind
+shredder                          shredder                  Shredder, empty
+shredder_full                     -                         Shredder, Trash
+                                                            not empty
+running                           -                         running lamp
+app_default                       program (as fallback)     running app or
+                                                            docked file with
+                                                            no icon
+drawer_up / drawer_down           drawer_up / drawer_down   drawer tabs (dark
+                                                            charcoal, darkened
+                                                            again by the
+                                                            cutter)
+applications                      programs                  "programs" icon
+                                                            name
+help                              help                      "help" icon name
+icons_v1/program                  program                   "program" icon
+                                                            name
+icons_v1/page_left, page_right    -                         LaunchPad paging
+                                                            arrows
+
+
+2. Staged only (not wired; Tracker and the system icon theme unchanged)
+-----------------------------------------------------------------------
+
+icons_v1 name     would replace (Haiku/Beacon vector icon, by MIME type)
+folder            application/x-vnd.Be-directory (closed folder)
+folder_open       open-folder state (Tracker, drag-over / open window)
+harddisk          application/x-vnd.Be-volume (hard disk)
+cd                CD/DVD volume icon (iso9660 / udf volumes)
+removable         removable/USB volume icon
+document          generic document (application/octet-stream)
+text_document     text/plain
+program           generic application (application/x-vnd.Be-elfexecutable)
+network           network volumes / Network preferences
+printer           printer (Printers preferences, print_server)
+desktop           Desktop folder / Backgrounds
+wastebin          Trash (if a separate drop target from the Shredder is
+                  ever wanted; the LaunchPad uses the Shredder)
+clock             Time preferences / clock replicant
+person            People files (application/x-person)
+
+The files are 32 and 16 px B_RGBA32 rasters (<name>_32.bgra / _16.bgra) and
+PNG previews. Tracker uses vector icons (HVIF); wiring these in would mean
+either raster icon attributes (BEOS:L:STD_ICON / M:STD_ICON) or new HVIF
+art, which is a scope question for the user.

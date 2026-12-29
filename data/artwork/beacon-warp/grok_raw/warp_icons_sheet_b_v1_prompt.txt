@@ -1,0 +1,26 @@
+Use your image_gen tool (do not write code to draw). Make ONE small image, the lowest resolution you can (about 768x768), and save it in this folder as icons_sheet.png. Do not run other commands or touch other files.
+
+Original artwork inspired by the general style of mid-90s desktop icons; do not copy any existing icon. No logos, no brand names, no company marks, no letters or words anywhere.
+
+The image is an icon sheet: a solid pure magenta (#FF00FF) background, with 16 icons laid out on an even 4 columns x 4 rows grid, each icon centered in its own cell with plenty of clear magenta space around it (no grid lines, no borders, no text, no labels, no drop shadows on the background). Style: chunky low-resolution pixel-art icons meant to be shown at 32x32 pixels, bold simple silhouettes, a soft slightly 3D look with light coming from the top left (light top-left edges, darker bottom-right edges), a limited VGA-like palette of greys, dark navy, teal, warm yellow, brick red and leaf green. No thin black outlines around the icons.
+
+Row 1, left to right:
+1. Folder, closed: a teal folder with a short tab on its right side, seen at a slight angle.
+2. Folder, open: the same teal folder opened with its front flap tilted down and two white sheets standing up inside.
+3. Hard disk: a flat light grey drive box seen from slightly above, with a short row of vents and a small leaf-green activity lamp on its front right.
+4. CD: a shiny silver disc lying tilted, with a teal and yellow rainbow sheen and a clear center hole.
+Row 2, left to right:
+5. Removable drive: a short chunky navy USB-style stick with a grey metal plug pointing to the upper right and a small yellow stripe.
+6. Document: a white sheet of paper with a folded top-right corner and four grey text lines (lines only, no letters).
+7. Text document: a white notepad with a teal top binding and three short grey lines, a small yellow pencil lying across the lower corner.
+8. Generic program: a small light grey window with a navy title strip and a teal gear inside its body.
+Row 3, left to right:
+9. Network: two small light grey computers side by side joined by a teal cable with a small yellow node in the middle.
+10. Printer: a chunky light grey desk printer seen from the front at a slight angle, a white sheet coming out of its top.
+11. Desktop: a light grey flat screen showing a teal landscape with a small yellow sun.
+12. Waste bin: a round grey metal bin with a navy rim and vertical ribs, empty.
+Row 4, left to right:
+13. Page arrow LEFT: a raised light grey square button with soft 3D bevel edges and a solid dark charcoal triangle pointing left in its middle, clearly visible.
+14. Page arrow RIGHT: the same raised light grey square button with a solid dark charcoal triangle pointing right.
+15. Clock: a round wall clock with a teal rim, a white face, two navy hands and no numbers.
+16. Person: a simple head-and-shoulders bust in teal with a warm-yellow collar, facing slightly left.

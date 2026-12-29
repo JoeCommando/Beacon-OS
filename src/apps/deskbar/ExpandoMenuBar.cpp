@@ -159,6 +159,34 @@ TExpandoMenuBar::MessageReceived(BMessage* message)
 			const char* name = NULL;
 			message->FindString("name", &name);
 
+			// Beacon: a B_SOME_APP_LAUNCHED notice queued before a rebuild
+			// (BuildItems() takes a fresh snapshot of Deskbar's team list)
+			// arrives after the snapshot already holds the app, which gave
+			// two "Tracker" items on slow machines. Merge into the item we
+			// have instead.
+			if (signature != NULL && teams != NULL) {
+				TTeamMenuItem* existing = NULL;
+				for (int32 i = 0; i < CountItems(); i++) {
+					TTeamMenuItem* teamItem
+						= dynamic_cast<TTeamMenuItem*>(ItemAt(i));
+					if (teamItem != NULL
+						&& strcasecmp(teamItem->Signature(), signature) == 0) {
+						existing = teamItem;
+						break;
+					}
+				}
+				if (existing != NULL) {
+					for (int32 i = 0; i < teams->CountItems(); i++) {
+						void* team = teams->ItemAt(i);
+						if (!existing->Teams()->HasItem(team))
+							existing->Teams()->AddItem(team);
+					}
+					delete teams;
+					delete icon;
+					break;
+				}
+			}
+
 			AddTeam(teams, icon, strdup(name), strdup(signature));
 			break;
 		}

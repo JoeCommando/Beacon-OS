@@ -40,6 +40,8 @@ All rights reserved.
 
 #include "DesktopPoseView.h"
 
+#include <File.h>
+#include <FindDirectory.h>
 #include <NodeMonitor.h>
 #include <Path.h>
 #include <Screen.h>
@@ -109,6 +111,10 @@ DesktopPoseView::MessageReceived(BMessage* message)
 			_inherited::MessageReceived(&forward);
 			break;
 		}
+
+		case kBeaconLaunchPadChanged:
+			_ShowTrashPose(!message->GetBool("launchPad", true));
+			break;
 
 		default:
 			_inherited::MessageReceived(message);
@@ -200,7 +206,62 @@ DesktopPoseView::AddPosesCompleted()
 
 	// Create Trash pose after other poses have been added
 	// so that it is positioned in the next available space.
-	CreateTrashPose();
+	// Beacon: not with the LaunchPad, whose Shredder is the Trash.
+	if (!_LaunchPadInUse())
+		CreateTrashPose();
+}
+
+
+/*!	Beacon: whether Deskbar shows the LaunchPad (its default) rather than
+	the classic Deskbar; read from Deskbar's settings file.
+*/
+/*static*/ bool
+DesktopPoseView::_LaunchPadInUse()
+{
+	BPath path;
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, &path) != B_OK
+		|| path.Append("deskbar/settings") != B_OK) {
+		return true;
+	}
+	BFile file(path.Path(), B_READ_ONLY);
+	BMessage settings;
+	if (file.InitCheck() != B_OK || settings.Unflatten(&file) != B_OK)
+		return true;
+	return settings.GetBool("launchPad", true);
+}
+
+
+/*!	Beacon: shows or hides the desktop's Trash pose when Deskbar switches
+	between the LaunchPad and the classic Deskbar.
+*/
+void
+DesktopPoseView::_ShowTrashPose(bool show)
+{
+	BPath path;
+	if (find_directory(B_TRASH_DIRECTORY, &path) != B_OK)
+		return;
+	BEntry entry(path.Path());
+	node_ref nodeRef;
+	if (entry.GetNodeRef(&nodeRef) != B_OK)
+		return;
+
+	BPose* pose = FindPose(&nodeRef);
+	if (show) {
+		if (pose == NULL)
+			CreateTrashPose();
+		return;
+	}
+	if (pose == NULL)
+		return;
+
+	Model* model = pose->TargetModel();
+	BMessage entryMessage(B_NODE_MONITOR);
+	entryMessage.AddInt32("opcode", B_ENTRY_REMOVED);
+	entryMessage.AddInt32("device", model->NodeRef()->device);
+	entryMessage.AddInt64("node", model->NodeRef()->node);
+	entryMessage.AddInt64("directory", model->EntryRef()->directory);
+	entryMessage.AddString("name", model->EntryRef()->name);
+	Window()->PostMessage(&entryMessage, this);
 }
 
 

@@ -53,6 +53,8 @@ public:
 	virtual ~TBarMenuTitle();
 
 	void SetContentSize(float width, float height);
+	void SetLeafIcon(const BBitmap* leaf);
+		// Beacon: Haiku's leaf, drawn in the "Original Haiku" theme
 	void Draw();
 
 	status_t Invoke(BMessage* message);
@@ -65,6 +67,7 @@ private:
 	float fWidth;
 	float fHeight;
 	const BBitmap* fIcon;
+	const BBitmap* fLeafIcon;
 	BMenu* fMenu;
 	TBarView* fBarView;
 	status_t fInitStatus;

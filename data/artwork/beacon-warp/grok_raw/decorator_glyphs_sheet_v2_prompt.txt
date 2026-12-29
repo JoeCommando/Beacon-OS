@@ -1,0 +1,15 @@
+Use your image_gen tool (do not write code to draw). Make exactly ONE image, aspect ratio 3:2, smallest size you can. Save it in the current folder. Do not run other commands or touch any other files.
+
+Image: a sprite sheet of six original window-control glyphs in the style of 1994 OS/2 Warp 3 window controls. Flat solid magenta background (#FF00FF) everywhere. A 3 columns x 2 rows grid of equal square cells, separated by thin solid black grid lines. Each cell holds ONE glyph, centred, drawn as crisp pixel art on an exact 12x12 pixel grid with very big square pixels (each art pixel is a large visible square block): hard edges, no anti-aliasing, no gradients, no shadows, no text, no labels, no button bevels, no logos. Leave a wide magenta margin around each glyph.
+
+Row 1, left to right:
+1. "hide": a small hollow black square, 4x4 pixels, 1-pixel outline.
+2. "minimize": a short thick black horizontal bar, 6 pixels wide and 2 pixels tall, sitting low in the cell.
+3. "maximize": one window outline, 10x10 pixels: 2-pixel-thick black top edge, 1-pixel black left, right and bottom edges, hollow inside.
+
+Row 2, left to right:
+4. "restore": two overlapping small window outlines, each 7x7 pixels with a 2-pixel-thick black top edge and 1-pixel other edges; the back window is offset 3 pixels up and 3 pixels right of the front window; the front window's inside is filled light grey (#CCCCCC) so it hides the back window's lines.
+5. "close": a bold black X, 8x8 pixels, lines 2 pixels thick.
+6. "system menu": a colourful generic program icon, 16x16 pixels: a little window with a dark blue title strip, a light grey body with two short dark grey text lines, and a black 1-pixel outline, in a 16-colour 1994 palette.
+
+Glyphs 1-5 are pure black (plus the grey fill in 4) on magenta. Only glyph 6 is colourful. Original art only, do not copy IBM artwork and do not include any IBM or OS/2 logos.

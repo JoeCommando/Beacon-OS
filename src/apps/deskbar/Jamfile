@@ -28,6 +28,7 @@ Application Deskbar :
 	DeskbarUtils.cpp
 	ExpandoMenuBar.cpp
 	InlineScrollView.cpp
+	LaunchPad.cpp
 	PreferencesWindow.cpp
 	ScreenCornerSelector.cpp
 	ShowHideMenuItem.cpp
@@ -39,6 +40,7 @@ Application Deskbar :
 	TruncatableMenuItem.cpp
 	WindowMenu.cpp
 	WindowMenuItem.cpp
+	WindowListWindow.cpp
 	ResourceSet.cpp
 	Switcher.cpp
 	$(targetSource)
@@ -50,9 +52,11 @@ DoCatalogs Deskbar :
 	:
 	BarWindow.cpp
 	DeskbarMenu.cpp
+	LaunchPad.cpp
 	LocalizedFolders.h
 	PreferencesWindow.cpp
 	StatusView.cpp
 	TimeView.cpp
+	WindowListWindow.cpp
 	WindowMenu.cpp
 ;

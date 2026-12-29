@@ -208,3 +208,44 @@ resource(R_WindowHiddenSwitchIcon) vector_icon {
 	$"020102202C200A030103202C200A010101202C200A000100202C200A00010420"
 	$"2C200A04020506000A040205062025280A04020506202230"
 };
+
+// Beacon: OS/2 Warp 3-style LaunchPad icons (own art, Grok image_gen; see
+// data/artwork/beacon-warp/credit_log.txt), raw B_RGBA32
+resource(100, "lp lockup 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/lockup_40.bgra";
+resource(101, "lp lockup 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/lockup_16.bgra";
+resource(102, "lp find 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/find_40.bgra";
+resource(103, "lp find 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/find_16.bgra";
+resource(104, "lp shredder 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shredder_40.bgra";
+resource(105, "lp shredder 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shredder_16.bgra";
+resource(106, "lp windowlist 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/windowlist_40.bgra";
+resource(107, "lp windowlist 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/windowlist_16.bgra";
+resource(108, "lp shutdown 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shutdown_40.bgra";
+resource(109, "lp shutdown 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shutdown_16.bgra";
+resource(110, "lp programs 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/applications_40.bgra";
+resource(111, "lp programs 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/applications_16.bgra";
+resource(112, "lp program 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/program_40.bgra";
+resource(113, "lp program 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/program_16.bgra";
+resource(114, "lp setup 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/setup_40.bgra";
+resource(115, "lp setup 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/setup_16.bgra";
+resource(116, "lp drawer_up 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/drawer_up_40.bgra";
+resource(117, "lp drawer_up 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/drawer_up_16.bgra";
+resource(118, "lp drawer_down 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/drawer_down_40.bgra";
+resource(119, "lp drawer_down 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/drawer_down_16.bgra";
+resource(120, "lp home 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/home_40.bgra";
+resource(121, "lp home 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/home_16.bgra";
+resource(122, "lp help 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/help_40.bgra";
+resource(123, "lp help 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/help_16.bgra";
+resource(124, "lp beacon 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/beacon_40.bgra";
+resource(125, "lp beacon 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/beacon_16.bgra";
+resource(126, "lp terminal 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/terminal_40.bgra";
+resource(127, "lp terminal 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/terminal_16.bgra";
+resource(128, "lp shredder_full 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shredder_full_40.bgra";
+resource(129, "lp shredder_full 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/shredder_full_16.bgra";
+resource(130, "lp running 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/running_40.bgra";
+resource(131, "lp running 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/running_16.bgra";
+resource(132, "lp app_default 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/app_default_40.bgra";
+resource(133, "lp app_default 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/app_default_16.bgra";
+resource(134, "lp page_left 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/page_left_40.bgra";
+resource(135, "lp page_left 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/page_left_16.bgra";
+resource(136, "lp page_right 40") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/page_right_40.bgra";
+resource(137, "lp page_right 16") #'RAWT' import "../../../data/artwork/beacon-warp/launchpad_v3/page_right_16.bgra";

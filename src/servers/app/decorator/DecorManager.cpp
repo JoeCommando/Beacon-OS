@@ -122,16 +122,25 @@ DecorManager::DecorManager()
 	if (_LoadSettingsFromDisk())
 		return;
 
-	// Beacon: with no saved choice, default to the Flat decorator from the
-	// haiku_extras system package; fall back to the built-in one if absent.
-	BPath path;
-	if (find_directory(B_SYSTEM_ADDONS_DIRECTORY, &path) == B_OK
-		&& path.Append("decorators/FlatDecorator") == B_OK) {
+	// Beacon: with no saved choice, default to the OS/2 Warp 3 style
+	// decorator (haiku system package), then the Flat one (haiku_extras);
+	// fall back to the built-in one if neither is there.
+	static const char* const kDefaultDecorators[] = {
+		"decorators/WarpDecorator",
+		"decorators/FlatDecorator"
+	};
+	for (size_t i = 0; i < B_COUNT_OF(kDefaultDecorators); i++) {
+		BPath path;
+		if (find_directory(B_SYSTEM_ADDONS_DIRECTORY, &path) != B_OK
+			|| path.Append(kDefaultDecorators[i]) != B_OK) {
+			continue;
+		}
 		status_t error = B_OK;
 		DecorAddOn* decor = _LoadDecor(path.Path(), error);
 		if (decor != NULL) {
 			fCurrentDecor = decor;
 			fCurrentDecorPath = path.Path();
+			break;
 		}
 	}
 }

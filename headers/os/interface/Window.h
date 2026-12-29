@@ -367,6 +367,10 @@ private:
 			void				_SendShowOrHideMessage();
 			void				_PropagateMessageToChildViews(BMessage*);
 
+			// Beacon: OS/2 Warp style system menu (WarpDecorator)
+			void				_ShowSystemMenu(BMessage* message);
+			void				_TrackMoveOrSize(bool size);
+
 private:
 			char*				fTitle;
 			int32				_unused0;

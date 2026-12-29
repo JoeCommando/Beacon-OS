@@ -1,0 +1,10 @@
+resource("be:decor:info") message('deco') {
+	"name"				= "OS/2 Warp",
+	"authors"			= "DarkWyrm, Adrien Destugues, John Scipione, The Beacon Project",
+	"short_descr"		= "Decorator resembling OS/2 Warp 3 (Beacon default)",
+	"long_descr"		= "Thick 3D sizing border, full-width title bar with a system menu, hide and maximize buttons, in Warp 3's default colours. Based on the Windows 95 decorator.",
+	"lic_url"			= "",
+	"lic_name"			= "MIT",
+	"support_url"		= "https://github.com/spacemonkeyboom/Beacon-OS",
+	float "version"		= 1.0
+};

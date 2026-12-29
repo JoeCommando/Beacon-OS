@@ -41,6 +41,7 @@ All rights reserved.
 #include <ControlLook.h>
 #include <Debug.h>
 #include <Directory.h>
+#include <Dragger.h>
 #include <LocaleRoster.h>
 #include <NodeInfo.h>
 #include <Roster.h>
@@ -57,6 +58,7 @@ All rights reserved.
 #include "ExpandoMenuBar.h"
 #include "FSUtils.h"
 #include "InlineScrollView.h"
+#include "LaunchPad.h"
 #include "ResourceSet.h"
 #include "StatusView.h"
 #include "TeamMenuItem.h"
@@ -149,7 +151,8 @@ TBarView::TBarView(BRect frame, bool vertical, bool left, bool top,
 	fMaxRecentApps(kDefaultRecentAppCount),
 	fLastDragItem(NULL),
 	fMouseFilter(NULL),
-	fTabHeight(kMenuBarHeight)
+	fTabHeight(kMenuBarHeight),
+	fLaunchPadView(NULL)
 {
 	// get window tab height
 	BWindow* tmpWindow = new(std::nothrow) BWindow(BRect(), NULL,
@@ -200,11 +203,19 @@ TBarView::TBarView(BRect frame, bool vertical, bool left, bool top,
 	AddChild(fInlineScrollView);
 
 	// hide the expando menu bar in mini-mode
-	if (state == kMiniState)
+	if (State() == kMiniState)
 		fInlineScrollView->Hide();
 
+	// Beacon: the LaunchPad's object buttons
+	fLaunchPadView = new TLaunchPadView(this);
+	AddChild(fLaunchPadView);
+	if (!LaunchPad())
+		fLaunchPadView->Hide();
+	else
+		fDragRegion->SetDragRegionLocation(kNoDragRegion);
+
 	// if auto-hide is on and we're not already hidden, hide ourself
-	if (fBarApp->Settings()->autoHide && !IsHidden())
+	if (fBarApp->Settings()->autoHide && !IsHidden() && !LaunchPad())
 		Hide();
 }
 
@@ -224,7 +235,11 @@ TBarView::AttachedToWindow()
 
 	fBarWindow = dynamic_cast<TBarWindow*>(Window());
 
-	SetViewUIColor(B_MENU_BACKGROUND_COLOR);
+	if (LaunchPad()) {
+		SetViewColor(LaunchPadGrey());
+		SetLowColor(LaunchPadGrey());
+	} else
+		SetViewUIColor(B_MENU_BACKGROUND_COLOR);
 	SetFont(be_plain_font);
 
 	fMouseFilter = new BarViewMessageFilter(this);
@@ -254,6 +269,53 @@ void
 TBarView::Draw(BRect)
 {
 	BRect bounds(Bounds());
+
+	if (LaunchPad()) {
+		// Warp 3: a chunky raised panel with softly rounded corners. A
+		// near-black outer edge, a 2 px raised bevel, then an etched line
+		// that sets the objects on a raised base. Haiku windows are
+		// rectangles, so the corners are blended with the desktop colour.
+		const float radius = 6;
+		rgb_color desktop = LaunchPadDesktopColor(this);
+		rgb_color grey = LaunchPadGrey();
+		SetHighColor(desktop);
+		FillRect(bounds);
+		FillWarpRoundRect(this, bounds, radius, make_color(48, 48, 48));
+		DrawWarpPanel(this, bounds.InsetByCopy(1, 1), true, 2, radius - 1,
+			grey, NULL);
+
+		// the etched base: a sunken line, then a raised one
+		BRect base(bounds.InsetByCopy(4, 4));
+		rgb_color etchDark = make_color(144, 144, 144);
+		rgb_color white = make_color(255, 255, 255);
+		FillWarpRoundRect(this, base, 3, white);
+		FillWarpRoundRect(this, BRect(base.left, base.top, base.right - 1,
+			base.bottom - 1), 3, etchDark);
+		base.InsetBy(1, 1);
+		FillWarpRoundRect(this, base, 2, etchDark);
+		FillWarpRoundRect(this, BRect(base.left, base.top, base.right - 1,
+			base.bottom - 1), 2, white);
+		base.InsetBy(1, 1);
+		FillWarpRoundRect(this, base, 2, grey);
+
+		if (fLaunchPadBlock.IsValid() && !LaunchPadVertical()) {
+			DrawWarpPanel(this, fLaunchPadBlock, false, 2, 5, grey,
+				&grey);
+		}
+		if (fLaunchPadSeparator.IsValid()) {
+			if (LaunchPadVertical()) {
+				BRect line(fLaunchPadSeparator);
+				BeginLineArray(2);
+				AddLine(line.LeftTop(), line.RightTop(),
+					make_color(128, 128, 128));
+				AddLine(line.LeftBottom(), line.RightBottom(),
+					make_color(255, 255, 255));
+				EndLineArray();
+			} else
+				DrawWarpGroove(this, fLaunchPadSeparator);
+		}
+		return;
+	}
 
 	rgb_color hilite = tint_color(ViewColor(), B_DARKEN_1_TINT);
 
@@ -319,6 +381,9 @@ TBarView::MessageReceived(BMessage* message)
 void
 TBarView::MouseDown(BPoint where)
 {
+	if (LaunchPad())
+		return BView::MouseDown(where);
+
 	// exit if menu or calendar is showing
 	if (fBarWindow == NULL || fBarWindow->IsShowingMenu()
 		|| fReplicantTray->fTime->IsShowingCalendar()) {
@@ -372,6 +437,9 @@ TBarView::MouseDown(BPoint where)
 void
 TBarView::MouseMoved(BPoint where, uint32 transit, const BMessage* dragMessage)
 {
+	if (LaunchPad())
+		return BView::MouseMoved(where, transit, dragMessage);
+
 	if (fDragRegion->IsDragging())
 		return fDragRegion->MouseMoved(where, transit, dragMessage);
 	else if (fResizeControl->IsResizing())
@@ -508,10 +576,10 @@ TBarView::PlaceTray(bool vertSwap, bool leftSwap)
 	BPoint statusLoc;
 	if (fTrayLocation == 0) {
 		// no replicant tray mode, not used
-		if (!fReplicantTray->IsHidden())
+		if (!fReplicantTray->IsHidden(fReplicantTray))
 			fReplicantTray->Hide();
 		return;
-	} else if (fReplicantTray->IsHidden())
+	} else if (fReplicantTray->IsHidden(fReplicantTray))
 		fReplicantTray->Show();
 
 	fReplicantTray->RealignReplicants();
@@ -519,7 +587,7 @@ TBarView::PlaceTray(bool vertSwap, bool leftSwap)
 		// also resizes replicant tray
 
 	if (Vertical()) {
-		if (fResizeControl->IsHidden())
+		if (fResizeControl->IsHidden(fResizeControl))
 			fResizeControl->Show();
 
 		if (Left()) {
@@ -566,11 +634,11 @@ TBarView::PlaceTray(bool vertSwap, bool leftSwap)
 		// move resize control into place based on width setting
 		fResizeControl->MoveTo(
 			Left() ? fBarApp->Settings()->width - gDragWidth : 0, 1);
-		if (fResizeControl->IsHidden())
+		if (fResizeControl->IsHidden(fResizeControl))
 			fResizeControl->Show();
 	} else {
 		// hide resize control
-		if (!fResizeControl->IsHidden())
+		if (!fResizeControl->IsHidden(fResizeControl))
 			fResizeControl->Hide();
 	}
 
@@ -583,7 +651,7 @@ TBarView::PlaceApplicationBar()
 {
 	BRect screenFrame = (BScreen(Window())).Frame();
 	if (State() == kMiniState) {
-		if (!fInlineScrollView->IsHidden())
+		if (!fInlineScrollView->IsHidden(fInlineScrollView))
 			fInlineScrollView->Hide();
 
 		SizeWindow(screenFrame);
@@ -599,7 +667,7 @@ TBarView::PlaceApplicationBar()
 		return;
 	}
 
-	if (fInlineScrollView->IsHidden())
+	if (fInlineScrollView->IsHidden(fInlineScrollView))
 		fInlineScrollView->Show();
 
 	BRect expandoFrame(0, 0, 0, 0);
@@ -689,6 +757,11 @@ TBarView::GetPreferredWindowSize(BRect screenFrame, float* width,
 void
 TBarView::SizeWindow(BRect screenFrame)
 {
+	if (LaunchPad()) {
+		PlaceLaunchPad();
+		return;
+	}
+
 	float windowWidth;
 	float windowHeight;
 	GetPreferredWindowSize(screenFrame, &windowWidth, &windowHeight);
@@ -700,6 +773,11 @@ TBarView::SizeWindow(BRect screenFrame)
 void
 TBarView::PositionWindow(BRect screenFrame)
 {
+	if (LaunchPad()) {
+		_PositionLaunchPad(screenFrame);
+		return;
+	}
+
 	float windowWidth;
 	float windowHeight;
 	GetPreferredWindowSize(screenFrame, &windowWidth, &windowHeight);
@@ -740,6 +818,11 @@ TBarView::SaveSettings()
 void
 TBarView::UpdatePlacement()
 {
+	if (LaunchPad()) {
+		PlaceLaunchPad();
+		return;
+	}
+
 	ChangeState(Vertical(), Left(), Top(), State());
 }
 
@@ -767,6 +850,16 @@ TBarView::_ChangeState(BMessage* message)
 	bool left = message->FindBool("left");
 	bool top = message->FindBool("top");
 	int32 state = message->FindInt32("state");
+
+	if (LaunchPad()) {
+		// keep the classic placement for later, the LaunchPad stays put
+		fBarApp->Settings()->vertical = vertical;
+		fBarApp->Settings()->left = left;
+		fBarApp->Settings()->top = top;
+		fBarApp->Settings()->state = state;
+		PlaceLaunchPad();
+		return;
+	}
 
 	bool vertSwap = (Vertical() != vertical);
 	bool leftSwap = (Left() != left);
@@ -844,8 +937,17 @@ TBarView::HideDeskbar(bool hide)
 
 
 bool
+TBarView::LaunchPad() const
+{
+	return fBarApp->Settings()->launchPad;
+}
+
+
+bool
 TBarView::Vertical() const
 {
+	if (LaunchPad())
+		return false;
 	return fBarApp->Settings()->vertical;
 }
 
@@ -853,12 +955,16 @@ TBarView::Vertical() const
 bool
 TBarView::Left() const
 {
+	if (LaunchPad())
+		return true;
 	return fBarApp->Settings()->left;
 }
 
 
 bool
 TBarView::Top() const {
+	if (LaunchPad())
+		return false;
 	return fBarApp->Settings()->top;
 }
 
@@ -866,7 +972,282 @@ TBarView::Top() const {
 int32
 TBarView::State() const
 {
+	if (LaunchPad())
+		return kMiniState;
 	return fBarApp->Settings()->state;
+}
+
+
+//	#pragma mark - LaunchPad
+
+
+static const float kLaunchPadMargin = 8;
+	// outer edge, a 2 px raised bevel, an etched base line, then space
+static const float kLaunchPadStatusGap = 12;
+static const float kLaunchPadFloat = 9;
+	// gap between the pad and the bottom of the screen
+
+
+void
+TBarView::PlaceLaunchPad()
+{
+	if (!LaunchPad() || Window() == NULL)
+		return;
+
+	LPMetrics metrics;
+
+	if (!fInlineScrollView->IsHidden(fInlineScrollView))
+		fInlineScrollView->Hide();
+	if (!fResizeControl->IsHidden(fResizeControl))
+		fResizeControl->Hide();
+	if (fLaunchPadView->IsHidden(fLaunchPadView))
+		fLaunchPadView->Show();
+
+	// the status tray, without its dragger, in a sunken well
+	fDragRegion->SetDragRegionLocation(kNoDragRegion);
+	if (fReplicantTray->IsHidden(fReplicantTray))
+		fReplicantTray->Show();
+	fReplicantTray->RealignReplicants();
+	fDragRegion->ResizeToPreferred();
+	fReplicantTray->MoveTo(LaunchPadVertical() ? 3 : 0,
+		LaunchPadVertical() ? 1 : 0);
+
+	fBarMenuBar->RemoveTeamMenu();
+	fBarMenuBar->RemoveSeperatorItem();
+
+	BRect status(fDragRegion->Bounds());
+	float width, height;
+
+	// The vertical pad is kept in the code but not offered ("not yet"),
+	// see LaunchPadVertical().
+	if (LaunchPadVertical()) {
+		fBarMenuBar->SmartResize(metrics.buttonWidth - 1,
+			metrics.buttonHeight - 1);
+		fLaunchPadView->Relayout();
+		BRect pad(fLaunchPadView->Bounds());
+		float column = std::max(metrics.buttonWidth, status.Width() + 1);
+		float x = kLaunchPadMargin
+			+ floorf((column - metrics.buttonWidth) / 2);
+		float y = kLaunchPadMargin;
+		fBarMenuBar->MoveTo(x, y + metrics.tabHeight);
+		y += metrics.tabHeight + metrics.buttonHeight + metrics.gap;
+		fLaunchPadView->MoveTo(x, y);
+		y += pad.Height() + 1 + kLaunchPadStatusGap / 2;
+		fLaunchPadSeparator.Set(kLaunchPadMargin, y,
+			kLaunchPadMargin + column - 1, y + 1);
+		y += kLaunchPadStatusGap / 2;
+		fDragRegion->MoveTo(kLaunchPadMargin
+			+ floorf((column - status.Width() - 1) / 2), y);
+		y += status.Height() + 1;
+		width = 2 * kLaunchPadMargin + column - 1;
+		height = y + kLaunchPadMargin - 1;
+	} else {
+		// Dock-style: [Beacon button over the tray, in a sunken well] |
+		// docked, open apps, Shredder. The Beacon button is a short bar as
+		// wide as the compact tray, like Warp 3's small text buttons.
+		fReplicantTray->PlaceLaunchPadClock();
+		float inset = metrics.wellInset;
+		float blockWidth = std::max(status.Width() + 1, 56.0f);
+		font_height fh;
+		be_bold_font->GetHeight(&fh);
+		float menuHeight = std::max(18.0f, ceilf(fh.ascent + fh.descent) + 6);
+		fBarMenuBar->SmartResize(blockWidth - 1, menuHeight - 1);
+		LaunchPadLog("PlaceLaunchPad: block %.0f menu height %.0f (bold "
+			"%.1f pt asc %.1f desc %.1f) status %.0fx%.0f", blockWidth,
+			menuHeight, be_bold_font->Size(), fh.ascent, fh.descent,
+			status.Width() + 1, status.Height() + 1);
+		float stack = menuHeight + metrics.gap + status.Height() + 1;
+
+		// If the objects are shorter than the Beacon stack, a drawer bar
+		// over each one makes up the difference, so the bars' tops line
+		// up with the stack's. Too small for an arrow (under 8 px): no
+		// bar, and the stack hangs a little lower instead.
+		float barHeight = stack - metrics.buttonHeight
+			- TLaunchPadView::TabBarGap();
+		if (barHeight < 8)
+			barHeight = 0;
+		fLaunchPadView->SetTabBar(barHeight);
+		float tabHeight = barHeight > 0
+			? inset + barHeight + TLaunchPadView::TabBarGap() : inset;
+		float cellHeight = tabHeight + metrics.buttonHeight;
+
+		float x = kLaunchPadMargin;
+		float y = kLaunchPadMargin;
+		float top = barHeight > 0 ? y + inset : y + tabHeight;
+		float bottom = std::max(y + cellHeight, top + stack);
+		if (stack < metrics.buttonHeight) {
+			top += floorf((metrics.buttonHeight - stack) / 2);
+			bottom = y + cellHeight;
+		}
+		fLaunchPadBlock.Set(x, y, x + blockWidth + 2 * inset - 1,
+			bottom + inset - 1);
+		fBarMenuBar->MoveTo(x + inset, top);
+		fDragRegion->MoveTo(x + inset
+				+ floorf((blockWidth - status.Width() - 1) / 2),
+			top + menuHeight + metrics.gap);
+		x = fLaunchPadBlock.right + 1;
+		fLaunchPadSeparator.Set(x + kLaunchPadStatusGap / 2 - 2,
+			fLaunchPadBlock.top, x + kLaunchPadStatusGap / 2 + 1,
+			fLaunchPadBlock.bottom);
+		x += kLaunchPadStatusGap;
+
+		// the rest of the screen width is for the objects; open apps
+		// beyond it are paged
+		BRect screen(BScreen(Window()).Frame());
+		fLaunchPadView->SetMaxWidth(screen.Width() + 1 - x
+			- kLaunchPadMargin);
+		fLaunchPadView->Relayout();
+		fLaunchPadView->MoveTo(x, y);
+		x += fLaunchPadView->Bounds().Width() + 1;
+
+		width = x + kLaunchPadMargin - 1;
+		height = std::max(y + fLaunchPadView->Bounds().Height() + 1,
+				fLaunchPadBlock.bottom + 1)
+			+ kLaunchPadMargin - 1;
+	}
+
+	if (fBarWindow != NULL)
+		fBarWindow->SetSizeLimits();
+	Window()->ResizeTo(width, height);
+	ResizeTo(width, height);
+	_PositionLaunchPad(BScreen(Window()).Frame());
+	Invalidate();
+	fDragRegion->Invalidate();
+}
+
+
+void
+TBarView::_PositionLaunchPad(BRect screenFrame)
+{
+	BRect frame(Window()->Frame());
+
+	if (!LaunchPadVertical()) {
+		// Dock-style: fixed at the bottom centre of the screen
+		// floating a little off the bottom edge; the pop-up trigger is
+		// still the last pixel row, and nothing is reserved for the gap
+		BPoint topLeft(
+			floorf(screenFrame.left + (screenFrame.Width() - frame.Width()) / 2),
+			screenFrame.bottom - frame.Height() - kLaunchPadFloat);
+		if (fLaunchPadView != NULL)
+			fLaunchPadView->SetRestingPosition(topLeft);
+		if (topLeft != frame.LeftTop()
+			&& (fLaunchPadView == NULL || !fLaunchPadView->IsAnimating()))
+			Window()->MoveTo(topLeft);
+		return;
+	}
+
+	// The saved location is the pad's bottom-left corner, so that a pad
+	// along the bottom of the screen stays there when it grows.
+	BPoint location = fBarApp->Settings()->lpLocation;
+	if (location.x < 0 || location.y < 0) {
+		location.x = floorf((screenFrame.Width() - frame.Width()) / 2);
+		location.y = screenFrame.bottom - 5;
+	}
+
+	const float border = 5;
+	location.x = std::max(screenFrame.left + border,
+		std::min(location.x, screenFrame.right - frame.Width() - border));
+	// keep the title tab on screen, even if a tall vertical pad then
+	// runs off the bottom
+	location.y = std::max(screenFrame.top + frame.Height() + 20,
+		std::min(location.y, screenFrame.bottom - border));
+
+	BPoint topLeft(location.x, location.y - frame.Height());
+	if (topLeft != frame.LeftTop())
+		Window()->MoveTo(topLeft);
+}
+
+
+bool
+TBarView::LaunchPadVertical() const
+{
+	// "not yet": the vertical, movable pad stays in the code, unused
+	return false;
+}
+
+
+/*!	Beacon: replicants take the tray's background colour once, when they
+	attach, so after a live LaunchPad <-> classic switch they kept the old
+	one. Give the tray's children (and a BDragger's wrapped view) the
+	tray's current view and low colour again; high colours are left alone.
+*/
+static void
+adopt_tray_background(BView* tray)
+{
+	float tint = B_NO_TINT;
+	color_which which = tray->ViewUIColor(&tint);
+	for (int32 i = 0; BView* child = tray->ChildAt(i); i++) {
+		BView* views[2] = { child, NULL };
+		if (dynamic_cast<BDragger*>(child) != NULL)
+			views[1] = child->ChildAt(0);
+		for (int32 j = 0; j < 2 && views[j] != NULL; j++) {
+			if (which != B_NO_COLOR) {
+				views[j]->SetViewUIColor(which, tint);
+				views[j]->SetLowUIColor(which, tint);
+			} else {
+				views[j]->SetViewColor(tray->ViewColor());
+				views[j]->SetLowColor(tray->LowColor());
+			}
+			views[j]->Invalidate();
+		}
+	}
+	tray->Invalidate();
+}
+
+
+void
+TBarView::LaunchPadSettingsChanged()
+{
+	if (fBarWindow != NULL)
+		fBarWindow->UpdateLaunchPadLook();
+
+	if (LaunchPad()) {
+		SetViewColor(LaunchPadGrey());
+		SetLowColor(LaunchPadGrey());
+		fDragRegion->SetViewColor(LaunchPadGrey());
+		fDragRegion->SetLowColor(LaunchPadGrey());
+		fReplicantTray->SetViewColor(LaunchPadGrey());
+		fReplicantTray->SetLowColor(LaunchPadGrey());
+		adopt_tray_background(fReplicantTray);
+		PlaceLaunchPad();
+		if (fBarMenuBar != NULL)
+			fBarMenuBar->Invalidate();
+		return;
+	}
+
+	// back to the classic Deskbar
+	fLaunchPadView->CloseDrawer();
+	if (!fLaunchPadView->IsHidden(fLaunchPadView))
+		fLaunchPadView->Hide();
+	// park it out of the way, the classic layout does not know about it
+	fLaunchPadView->MoveTo(-2000, -2000);
+	fLaunchPadSeparator = BRect();
+	SetViewUIColor(B_MENU_BACKGROUND_COLOR);
+	fDragRegion->SetViewUIColor(B_MENU_BACKGROUND_COLOR, 1.1);
+	fReplicantTray->AdoptParentColors();
+	adopt_tray_background(fReplicantTray);
+	fDragRegion->SetDragRegionLocation(kAutoPlaceDragRegion);
+
+	if (Vertical()) {
+		fInlineScrollView->SetOrientation(B_VERTICAL);
+		fExpandoMenuBar->SetMenuLayout(B_ITEMS_IN_COLUMN);
+		fExpandoMenuBar->StartMonitoringWindows();
+	} else {
+		fInlineScrollView->SetOrientation(B_HORIZONTAL);
+		fExpandoMenuBar->SetMenuLayout(B_ITEMS_IN_ROW);
+	}
+	if (fBarWindow != NULL)
+		fBarWindow->SetSizeLimits();
+
+	PlaceDeskbarMenu();
+	PlaceTray(true, true);
+	PlaceApplicationBar();
+	Invalidate();
+	fInlineScrollView->Invalidate();
+	fExpandoMenuBar->Invalidate();
+	if (fBarMenuBar != NULL)
+		fBarMenuBar->Invalidate();
+		// Beacon: redraw the menu button for the new theme
 }
 
 

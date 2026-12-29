@@ -545,6 +545,15 @@ TTracker::MessageReceived(BMessage* message)
 			break;
 		}
 
+		case kBeaconLaunchPadChanged:
+		{
+			// Beacon: Deskbar switched LaunchPad <-> classic Deskbar
+			BDeskWindow* desktop = GetDeskWindow();
+			if (desktop != NULL)
+				desktop->PostMessage(message, desktop->PoseView());
+			break;
+		}
+
 		case kRunAutomounterSettings:
 			ShowSettingsWindow();
 			fSettingsWindow->ShowPage(

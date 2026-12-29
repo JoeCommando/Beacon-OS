@@ -9,6 +9,9 @@ enum {
 	R_ResizeIcon = 22,
 	R_WindowShownSwitchIcon = 23,
 	R_WindowHiddenSwitchIcon = 24,
-	R_BeaconLogoRaw = 30
+	R_BeaconLogoRaw = 30,
 		// Beacon: 252x88 B_RGBA32 (BGRA) wordmark, replaces the leaf
+	R_LaunchPadIconBase = 100
+		// Beacon: LaunchPad icons, raw B_RGBA32, 32 px at base + 2 * n,
+		// 16 px at base + 2 * n + 1 (order: see LaunchPad.h)
 };

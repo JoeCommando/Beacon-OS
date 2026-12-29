@@ -38,6 +38,7 @@
 #include "DeskbarUtils.h"
 #include "ScreenCornerSelector.h"
 #include "StatusView.h"
+#include "LaunchPad.h"
 
 
 static const char* kSettingsFileName = "prefs_window_settings";
@@ -218,6 +219,60 @@ PreferencesWindow::PreferencesWindow(BRect frame)
 		.End()
 	.View());
 
+	// Beacon: LaunchPad (OS/2 Warp 3 style)
+	struct {
+		BCheckBox**	box;
+		const char*	label;
+		const char*	name;
+	} lpBoxes[] = {
+		{ &fLaunchPad, B_TRANSLATE("Use the LaunchPad"), "launchPad" },
+		{ &fLaunchPadVertical, B_TRANSLATE("Vertical"), "lpVertical" },
+		{ &fLaunchPadSmallIcons, B_TRANSLATE("Small icons"), "lpSmallIcons" },
+		{ &fLaunchPadLabels, B_TRANSLATE("Show text"), "lpLabels" },
+		{ &fLaunchPadFloat, B_TRANSLATE("Float on top"), "lpFloat" },
+	};
+	for (size_t i = 0; i < sizeof(lpBoxes) / sizeof(lpBoxes[0]); i++) {
+		BMessage* message = new BMessage(kMsgLaunchPadSetting);
+		message->AddString("name", lpBoxes[i].name);
+		*lpBoxes[i].box = new BCheckBox(lpBoxes[i].label, message);
+		(*lpBoxes[i].box)->SetTarget(be_app);
+	}
+
+	// Beacon: Theme (the same as Beacon menu > Theme)
+	BMessage* themeMessage = new BMessage(kMsgSetTheme);
+	themeMessage->AddInt32("theme", kBeaconThemeAlternateUniverse);
+	fThemeAlternate = new BRadioButton(B_TRANSLATE("Alternate Universe"),
+		themeMessage);
+	fThemeAlternate->SetTarget(be_app);
+	themeMessage = new BMessage(kMsgSetTheme);
+	themeMessage->AddInt32("theme", kBeaconThemeHaiku);
+	fThemeHaiku = new BRadioButton(B_TRANSLATE("Original Haiku"),
+		themeMessage);
+	fThemeHaiku->SetTarget(be_app);
+	_UpdateLaunchPad();
+
+	BBox* themeBox = new BBox("theme");
+	themeBox->SetLabel(B_TRANSLATE("Theme"));
+	themeBox->AddChild(BLayoutBuilder::Group<>(B_VERTICAL, 0)
+		.Add(fThemeAlternate)
+		.Add(fThemeHaiku)
+		.SetInsets(B_USE_DEFAULT_SPACING)
+	.View());
+
+	BBox* launchPadBox = new BBox("launchpad");
+	launchPadBox->SetLabel(B_TRANSLATE("LaunchPad"));
+	launchPadBox->AddChild(BLayoutBuilder::Group<>(B_VERTICAL, 0)
+		.Add(fLaunchPad)
+		.AddGroup(B_VERTICAL, 0)
+			// "Vertical" and "Float on top" are kept for later but not
+			// offered: the pad is fixed at the bottom centre for now
+			.Add(fLaunchPadSmallIcons)
+			.Add(fLaunchPadLabels)
+			.SetInsets(B_USE_DEFAULT_SPACING, 0, 0, 0)
+		.End()
+		.SetInsets(B_USE_DEFAULT_SPACING)
+	.View());
+
 	// Action Buttons
 	fDefaultsButton = new BButton(B_TRANSLATE("Defaults"),
 		new BMessage(kDefaults));
@@ -230,6 +285,8 @@ PreferencesWindow::PreferencesWindow(BRect frame)
 			.AddGroup(B_HORIZONTAL, B_USE_DEFAULT_SPACING)
 				.Add(appsSettingsBox)
 				.AddGroup(B_VERTICAL, B_USE_SMALL_SPACING)
+					.Add(themeBox)
+					.Add(launchPadBox)
 					.Add(menuBox)
 					.Add(windowSettingsBox)
 				.End()
@@ -288,6 +345,7 @@ PreferencesWindow::MessageReceived(BMessage* message)
 				_SetWindowLocation(vertical, left, top, state);
 			}
 			_EnableDisableDependentItems();
+			_UpdateLaunchPad();
 			break;
 		}
 
@@ -519,6 +577,26 @@ PreferencesWindow::_UpdateButtons()
 {
 	fDefaultsButton->SetEnabled(_IsDefaultable());
 	fRevertButton->SetEnabled(_IsRevertable());
+}
+
+
+void
+PreferencesWindow::_UpdateLaunchPad()
+{
+	desk_settings* settings = static_cast<TBarApp*>(be_app)->Settings();
+	fLaunchPad->SetValue(settings->launchPad);
+	fLaunchPadVertical->SetValue(settings->lpVertical);
+	fLaunchPadSmallIcons->SetValue(settings->lpSmallIcons);
+	fLaunchPadLabels->SetValue(settings->lpLabels);
+	fLaunchPadFloat->SetValue(settings->lpFloat);
+	fThemeAlternate->SetValue(
+		settings->theme == kBeaconThemeAlternateUniverse);
+	fThemeHaiku->SetValue(settings->theme == kBeaconThemeHaiku);
+
+	fLaunchPadVertical->SetEnabled(settings->launchPad);
+	fLaunchPadSmallIcons->SetEnabled(settings->launchPad);
+	fLaunchPadLabels->SetEnabled(settings->launchPad);
+	fLaunchPadFloat->SetEnabled(settings->launchPad);
 }
 
 

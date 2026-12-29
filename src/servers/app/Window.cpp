@@ -627,10 +627,22 @@ Window::ReloadDecor()
 		return false;
 
 	// only reload the window at the first position
-	if (stack->WindowAt(0) != this)
+	if (stack->WindowAt(0) != this || fLook == B_NO_BORDER_WINDOW_LOOK) {
+		// Beacon: no decorator to replace here, but the window behaviour
+		// may come from the old decorator add-on (WarpDecorator has its
+		// own), which DecorManager::SetDecorator() unloads right after
+		// this. Replace it too, or the next mouse event over a borderless
+		// window (menus, tool tips, Deskbar) or a stacked window runs
+		// unloaded code: app_server's "event loop" thread crashed after
+		// switching the theme from Alternate Universe back to Haiku.
+		windowBehaviour = gDecorManager.AllocateWindowBehaviour(this);
+		if (windowBehaviour == NULL)
+			return false;
+		fWindowBehaviour.SetTo(windowBehaviour);
 		return true;
+	}
 
-	if (fLook != B_NO_BORDER_WINDOW_LOOK) {
+	{
 		// we need a new decorator
 		decorator = gDecorManager.AllocateDecorator(this);
 		if (decorator == NULL)
@@ -647,8 +659,7 @@ Window::ReloadDecor()
 				return false;
 			}
 		}
-	} else
-		return true;
+	}
 
 	windowBehaviour = gDecorManager.AllocateWindowBehaviour(this);
 	if (windowBehaviour == NULL) {

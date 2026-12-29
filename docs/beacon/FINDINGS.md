@@ -55,6 +55,32 @@ PCI/xHCI MSI rework, UR-DP1000-only changes, the PLIC IRQ limit (we reserve
 * **Fix:** platforms now move candidates (`Remove` from the source list, then `Insert`); `get_boot_file_system()` removes a failed candidate from `bootPartitions` and returns the remaining candidates (including the mounted one) to `gPartitions`. Files: `src/system/boot/loader/vfs.cpp`, `src/system/boot/platform/*/devices.cpp`.
 * **Workaround for users:** write images with plain `dd` (no sparse/zero skipping) or wipe the stick first (`wipefs -a` or `sgdisk --zap-all`).
 
+### riscv64 TLS: linker-resolved DTP offsets miss the 0x800 bias, so local `thread_local` initial values read as 0 (2026-12-17) — confirmed on the Orange Pi RV (repro + LD_PRELOAD workaround); runtime_loader fix e503be067c confirmed on hardware (Orange Pi RV, 2026-12-17)
+* **Seen:** Qt WebEngine (Chromium 140) aborted at start on the board with `basic_string::_S_construct null not valid`: Chromium's `base::thread_name` (`constinit thread_local const char* thread_name = kDefaultName;`) read as `nullptr`. Minimal repro (`~/beacon/qtwebengine6/tests/tls_rv_v1`, `lib2.cc` + `main2.cc`): a shared library with `namespace { thread_local const char* p = "x"; thread_local int a[4] = {1,2,3,4}; }` reads `p == NULL`, `a[3] == 0`. A *global* TLS variable in the same library reads correctly. x86_64 is not affected.
+* **Why:** RISC-V biases DTP-relative offsets by `TLS_DTV_OFFSET` = 0x800 (psABI): `__tls_get_addr()` must return `block + ti_offset + 0x800`, and every DTPREL value is `S + A - 0x800`. Haiku's runtime_loader (`elf_tls.cpp`, from upstream commit ebeab0cf70) puts the TLS image at `block + 0x800`, returns `block + 0x800 + ti_offset`, and its `R_RISCV_TLS_DTPREL64` handler (`arch/riscv64/arch_relocate.cpp`) writes the *unbiased* `S`. Those two cancel, so dynamic DTPREL relocations (global symbols) work. But for local/hidden TLS symbols, GNU ld and lld resolve the DTPREL themselves, with the bias (the GOT holds e.g. `0x18 - 0x800`). Those accesses land 0x800 bytes low, in the zero-filled pad in front of the block. Zero-initialised variables happen to behave, since each thread's pad is private and zeroed, so most programs never notice. Variables with a non-zero initialiser (`.tdata`) read 0. A module whose TLS is larger than 0x800 would also see biased offsets alias its real block.
+* **Fix (e503be067c, confirmed on hardware (Orange Pi RV, 2026-12-17), test image 2026-12-17_v1: `tls_rv_v1` passes without LD_PRELOAD):** follow the psABI. In `elf_tls.cpp` `TLSBlockTemplate::CreateBlock()`, copy the image to `block + 0` (allocate `fMemorySize`, no pad) and keep `operator+` returning `block + TLS_DTV_OFFSET + offset`. In `arch/riscv64/arch_relocate.cpp`, use `R_RISCV_TLS_DTPREL64: relocValue = symAddr + rel[i].r_addend - TLS_DTV_OFFSET`, which also fixes the ignored addend. Other arches have `TLS_DTV_OFFSET` 0 and are unchanged. Applied from `~/beacon/qtwebengine6/tlsfix_v1/runtime_loader-riscv64-tls-bias.PROPOSED.patch`; `jam runtime_loader` builds for riscv64. Review: the bias is applied once on each side (relocations and linker values subtract 0x800, `operator+` adds it back), so it is not doubled. Test with `tests/tls_rv_v1` (both `tlsmain` and `tlsmain2` must print the initial values), then Qt and Netfarer.
+* **Workaround without a new image:** `~/beacon/qtwebengine6/tlsfix_v1/libbeacon_tlsfix.so` (MIT), loaded with `LD_PRELOAD`. It interposes `__tls_get_addr` and adds 0x800 back to *negative* offsets, which are always linker-biased while a module's TLS is smaller than 0x800, then calls the runtime_loader's `get_tls_address` (slot 11 of `__gRuntimeLoader`). With it, `tlsmain2` passes and Qt WebEngine gets past its start on the board. Remove it once the runtime_loader fix ships.
+
+### riscv64: a user-mode `ebreak` panics the kernel (`_mutex_lock(): called with interrupts disabled`), and KDL then hangs (2026-12-17) — panic seen on the Orange Pi RV (UART); fix 403b987fdb confirmed on hardware (Orange Pi RV, 2026-12-17)
+* **Seen:** running the Qt WebEngine smoke test (`--js-flags=--jitless`) twice froze the whole board: no ping, no SSH. Memory was not the cause: a 1 s poll streamed to the laptop showed 868 of 8181 MB (10%) just before. On serial (`~/beacon/local-build/uart_logs/rv_2026-12-17_v1.log`, from byte 108510; excerpt in `~/beacon/qtwebengine6/smoke_rv_v1/results_v2/uart_run2_panic_excerpt.txt`):
+
+      PANIC: _mutex_lock(): called with interrupts disabled for lock 0xffffffc0071cc108
+      Thread 1900 "QtWebEngineProcess" running on CPU 1
+       5 ... <kernel_riscv64> _mutex_lock(mutex*, void*) + 0x1cc
+       6 ... <kernel_riscv64> get_locked_port(int) + 0xfc
+       7 ... <kernel_riscv64> _get_port_info.localalias + 0x30
+       8 ... <kernel_riscv64> install_team_debugger(int, int, int, bool, bool) + 0x30
+       9 ... <kernel_riscv64> thread_hit_serious_debug_event(...) + 0x24
+      10 ... <kernel_riscv64> user_debug_breakpoint_hit + 0x24
+      11 ... <kernel_riscv64> STrap + 0x560
+      user iframe ... status: (ie: {}, pie: {s}, spp: u, ...), cause: exception breakpoint
+      beacon: spurious page fault at 0x85ee5e228 (ip 0xffffffc0021e0c8a), TLB entry flushed
+
+  After that line KDL printed nothing more: no `kdebug>` prompt, and a CR sent to the UART got no reply. So the board looks dead, with no way to continue from KDL.
+* **Why:** `STrap` (`src/system/kernel/arch/riscv64/arch_int.cpp`) still has interrupts disabled when it reaches `causeBreakpoint`. The other user-mode paths (`SendSignal`, page faults, syscalls) call `enable_interrupts()` first; this one went straight into `user_debug_breakpoint_hit()`, whose debugger path takes mutexes. Any user `ebreak` can therefore panic the whole system, e.g. Chromium's `IMMEDIATE_CRASH()` or V8's `OS::DebugBreak()`. A crash that goes through `abort()` instead uses the `_kern_debugger` syscall with interrupts on. That is why an earlier identical run on the same boot did not panic: its renderer died in `abort()` (Oilpan OOM, debug_server log), and the panicking run had a renderer thread hit an `ebreak`.
+* **Fix (confirmed on hardware (Orange Pi RV, 2026-12-17), test image 2026-12-17_v1: a trap test gave a crash report, no panic):** commit 403b987fdb calls `enable_interrupts()` before `user_debug_breakpoint_hit(false)`, as x86 does. It needs a new image; never hot-drop kernel files. Test: a user program that runs `ebreak` (or `__builtin_trap()` on riscv64) must reach debug_server and give a crash dialog or report, with no panic.
+* **Second, open issue:** KDL itself stalls after the trap. The last thing it printed was our spurious-page-fault handler (`beacon_spurious_page_fault()`) reporting a fault on a user address, probably while KDL walked the user stack. That handler only logs its first 8 cases, so a fault loop inside KDL would be silent. Not diagnosed: the laptop kernel binary's symbols don't match the board's 0.7.1 kernel, so the `ip` could not be resolved. Worth checking: KDL user-stack reads should use the KDL-safe memory copy (`debug_memcpy`) and must not loop on a fault.
+
 ## USB
 
 ### VIA VL805 xHCI (on PCIe) — confirmed
@@ -4280,3 +4306,396 @@ Causes:
 1. `Object::WaitForIdle()` (`src/add-ons/kernel/bus_managers/usb/Object.cpp`, also linked into the host-controller drivers) waited only 20 × 100 µs = 2 ms for cancelled transfers to be freed, and tested the retry counter, which panics even when the object went idle on the last try. **Fix taken from RenkuOS (MIT, merged 2026-12-13):** wait up to 2 s and test the reference count.
 2. `JoystickProtocolHandler::_Update()` waited for a report with `B_INFINITE_TIMEOUT`. Many pads only report changes, so after the last close the update thread never re-checked `fUpdateThread` and stayed behind; each open spawned another. Fix (Beacon): wait at most 100 ms (a timeout just loops), and `Open()` waits up to 500 ms for the previous thread to finish before spawning a new one.
 Files: `bus_managers/usb/Object.cpp`, `drivers/input/hid_shared/JoystickProtocolHandler.cpp`. Rebuild `usb`, `usb_hid` and the host drivers (`<usb>xhci` etc.).
+## Warp look
+
+### Deskbar as an OS/2 Warp 3-style LaunchPad (2026-12-17) — tested in the x86_64 VM, not on a board yet
+* **What:** Deskbar has a new LaunchPad mode, on by default. Deskbar becomes a small, movable palette window titled "LaunchPad" (floating look, floats on top by default), placed at the bottom centre of the screen. It holds one row of large raised object buttons with text labels. The leftmost button is **Programs**, the old Deskbar menu (Applications, Preferences, Demos, Shutdown…, Recent…). Then come **Lockup** (starts the screen blanker at once; it asks for the ScreenSaver password if one is set), **Find** (Tracker's Find window), **Shredder** (a click opens the Trash, files dropped on it go to the Trash), **Window List**, **Shut down** (a Warp-style alert: Cancel / Restart / OK), and program objects: Home, Terminal, Netfarer or WebPositive, and Setup (the preferences folder). The status tray (network, volume, power, ProcessController, clock, any other replicant) sits in a sunken well at the end of the pad, so the tray icons are there on first boot as before.
+* **Drawers:** any object can have a drawer. A small raised tab with an up arrow above the button opens a vertical column of more objects above it (or beside it when the pad is vertical). The tab then shows a down arrow, and clicking it again closes the drawer. Opening an object from a drawer closes the drawer (Warp's behaviour). Defaults: Lockup → ScreenSaver, Window List → ActivityMonitor, Home → Desktop and Applications, Terminal → StyledEdit and Pe.
+* **Drag and drop:** drop files from Tracker on the pad to add them (they go in at the drop position), or on the strip above a button to put them in that button's drawer. Drag an object off the pad or drawer to remove it, and drag objects between the pad and drawers to rearrange them. Dropping an object on the middle of Shredder removes it. Files dropped on the middle of a program object open with that program. Right-click an object for Open / Remove; right-click anywhere for Horizontal/Vertical, Small icons, Show text, Float on top, Restore default objects, Use classic Deskbar, and Deskbar preferences. The same switches are in Deskbar preferences under "LaunchPad".
+* **Saved state:** the objects and drawers are kept in `~/config/settings/deskbar/launchpad` (a flattened BMessage: `item` messages with `kind`, `path`, `label`, `icon`, and nested `drawer` messages). The mode, orientation, icon size, labels, float and the pad's bottom-left corner (`lpLocation`) are kept in Deskbar's `settings`. A pad along the bottom stays there when it grows.
+* **Window List (Ctrl+Esc):** a separate window lists the running programs and, under each, its windows (minimised ones in brackets), refreshed every second. It has Show (switch to), Hide (minimise) and Close, also on double-click and right-click. Close on a window asks the program to quit that window by its title (`B_QUIT_REQUESTED` with a `Window` name specifier), so with two windows of the same title the first one closes. Close on a program quits it. Ctrl+Esc comes from the keyboard input_server add-on (`KeyboardInputDevice.cpp`), which sends `'WLst'` to Deskbar and swallows the key. It works in any window, and any program can send `'WLst'` to Deskbar to do the same.
+* **How (for other projects):** the LaunchPad reuses the Deskbar window, so the whole BDeskbar API (replicants, `AddItem`, location queries) keeps working. In LaunchPad mode `TBarView::Vertical()/Left()/Top()/State()` report "horizontal mini, left", which is the mode the replicant tray already knows how to lay out. The real classic placement stays in the settings for the switch back. `TBarView::PlaceLaunchPad()` lays out the Programs menu bar (`TBarMenuTitle` draws a Warp button in this mode), the new `TLaunchPadView` and the tray (`TDragRegion` without its dragger). Calls to `ChangeState()` / `BDeskbar::SetLocation()` in LaunchPad mode only store the classic placement. The window is retitled "LaunchPad", so `TBarApp::ResolveSpecifier()` still resolves the scripting specifier `Window "Deskbar"`, which input_server uses to reach the shelf.
+* **Gotchas found while testing:** a BAlert opened from the LaunchPad window's thread centres itself on the LaunchPad and ends up underneath it, because the pad floats over everything. The Shut down alert is therefore opened from the application thread, with `B_MODAL_ALL_WINDOW_FEEL`. Drag-off removal works because the source view keeps `B_POINTER_EVENTS` during `DragMessage()` and still gets `MouseUp()` outside the window. Replicants take the tray colour when they attach, so after switching modes at run time some replicant backgrounds keep the old colour until Deskbar restarts. Switching back to classic must also move the hidden LaunchPad view off the bar, because otherwise one drawer tab stayed painted over the team list.
+* **VM test (x86_64, stock hrev60625 with the new Deskbar and keyboard add-on dropped in):** the default pad, the drawers (open, launch, close), dragging to the desktop to remove, moving objects from the pad into a drawer and back, dropping from Tracker to add, Window List Show/Hide, Ctrl+Esc, Find, Lockup (screen blanker), Shut down → OK (the VM powered off), horizontal/vertical, small icons, switching to the classic Deskbar and back through the context menu and the preferences. Screenshots: `~/beacon/docs-shots/launchpad_v1/`.
+* **Art:** all icons are Beacon's own, from one Grok image_gen sheet (`data/artwork/beacon-warp/grok_raw/`, `credit_log.txt`). They are cut by `data/artwork/beacon-warp/cut_launchpad_icons.py` into 32 and 16 px raw BGRA resources (`launchpad_v1/`, `icons.rdef` ids 100–123). Program objects use the file's own Tracker icon.
+* **Files:** `src/apps/deskbar/LaunchPad.{h,cpp}`, `WindowListWindow.{h,cpp}`, `BarView.cpp`, `BarWindow.cpp`, `BarApp.cpp`, `BarMenuTitle.cpp`, `StatusView.cpp`, `PreferencesWindow.cpp`, `BarSettings.h`, `icons.rdef`; `src/add-ons/input_server/devices/keyboard/KeyboardInputDevice.cpp`.
+* **Not done / open:** the exact Warp 3 Shut down wording could not be checked online, so the text is Warp-style, not a quote. Labels do not wrap to two lines (Warp did in large mode); long names are cut with "…". The LaunchPad title still says "LaunchPad", and nothing is renamed to OS/3.
+
+### LaunchPad, second version: works like the macOS Dock (2026-12-17). Tested in the x86_64 VM, not on a board yet
+* **What changed (user design):** the pad is now fixed at the bottom centre, with no title tab, and cannot be dragged. Left to right it holds:
+  * **the Beacon block:** the Beacon menu (the old Deskbar menu, drawn as a raised Warp button with the classic Beacon wordmark), with the tray and clock directly under it;
+  * **the docked objects:** Home, Terminal, Netfarer or WebPositive, and Setup by default;
+  * **the open applications** that are not docked, after a groove;
+  * **the Shredder**, always at the right end.
+
+  The pad grows and shrinks as apps start and quit, and stays centred.
+* **Running apps:**
+  * Each running app shows a small green lamp under its label (Grok art) and an arrow tab above it. A docked app keeps its place and gains the tab and lamp while it runs.
+  * The tab opens a **window drawer**, a column listing that app's windows. Minimised windows are dimmed. A click brings the window forward or restores it. The drawer refreshes every second while open.
+  * A click on the object brings all of the app's shown windows forward, or restores them if all are minimised. If the app has no windows, it is asked for a new one (`be_roster->Launch(signature)`, which sends `B_SILENT_RELAUNCH`).
+  * The right-click menu has *Keep in LaunchPad* (dock), *Remove from LaunchPad*, *Quit*, *Small icons*, *Show text*, *Restore default objects*, *Use classic Deskbar* and *Deskbar preferences…*.
+  * Docking also works by dropping a file from Tracker, or by dropping a running app onto the docked part. Dragging a docked object off the pad removes it.
+  * Docked objects are saved in `~/config/settings/deskbar/launchpad_dock`, a new file: the first LaunchPad's `launchpad` file is left alone. A docked object is matched to a running app by signature. Home carries Tracker's signature, so Tracker's windows show in Home's drawer.
+* **Paging:** when the open apps do not fit in the screen width, they are paged.
+  * A page holds as many apps as fit after the fixed parts: the Beacon block, the docked objects, both arrow slots and the Shredder. It is recomputed on every layout, including screen changes.
+  * The fixed parts never move. A right arrow appears just before the Shredder when more apps follow, and a left arrow appears between the docked objects and the first open app on any page after the first.
+  * When apps quit, the page steps back, and the arrows go away once everything fits.
+* **Hiding:** the pad is an ordinary window (`B_NORMAL_WINDOW_FEEL`, `B_NO_BORDER_WINDOW_LOOK`), so other windows can cover it.
+  * Every 50 ms it checks the mouse (`get_mouse()`). If the mouse touches the bottom screen edge under the pad (also during a drag, so files can be dropped on a covered pad), and the pad is covered, it pops up.
+  * "Covered" means another visible, non-desktop window in front of it overlaps it, found with `BPrivate::get_window_order(-1, ...)`, which lists windows front first, and `get_window_info()`.
+  * The pop-up switches the pad to `B_FLOATING_ALL_WINDOW_FEEL` and slides it up from below the screen in 12 steps of 16 ms (about 200 ms, ease-out). Haiku and Beacon have no reduce-motion setting yet; if one is added, `_PopUp()` is the place to skip the slide.
+  * After the mouse leaves the pad, the first new click outside it (not in Deskbar's own menus or windows) sends it back: normal feel plus `SendBehind(NULL)`. If the pad is not covered, nothing happens.
+* **Beacon menu:** it now also holds *Window List* and *Lockup*. In LaunchPad mode, the Shutdown submenu is replaced by *Shut down…*, which opens the Warp-style dialog (Cancel / Restart / OK). Find… was already there. Ctrl+Esc still opens the Window List.
+* **Hidden for now:** the vertical, movable, float-on-top palette (`lpVertical`, `lpLocation`, `lpFloat`) stays in the code (`TBarView::LaunchPadVertical()` returns false), but it is not offered in the menus or the preferences.
+* **Gotchas (for other projects):**
+  * `do_bring_to_front_team()` only unminimises; it does not raise. Bring each window forward with `do_window_action(token, B_BRING_TO_FRONT, ...)`.
+  * Changing a popped-up window back to normal feel is not enough to put it behind: a click into the window that already has focus does not raise that window (`Desktop::ActivateWindow()` returns early). The pad therefore also calls `SendBehind(NULL)`.
+  * `BApplication::WindowAt()` leaves out menu windows. To check whether a click was in one of the app's own menus, ask the app_server (`get_token_list(team)` + `get_window_info()`).
+  * `TDeskbarMenu::ResetTargets()` retargets every item to Tracker unless its `what` is in its list, so new Deskbar-handled items must be added there.
+  * Apps' own hidden windows, such as file panels (`show_hide_level > 0`), are left out of the drawers. On Beacon, users hide windows by minimising them.
+* **VM test (x86_64):** all of the following worked:
+  * the default pad, and running a docked app (it gains the tab and lamp);
+  * two undocked apps after the groove;
+  * a window drawer with a minimised window, dimmed, restored by a click;
+  * a click on a running app raising its window;
+  * the pad covered by a maximised window, popping up at the bottom edge (frames captured mid-slide), and going back behind after a click into the window;
+  * no pop-up when not covered;
+  * the Beacon menu with the tray below, and Window List and Shut down… from it (the pad stays up while the menu is used);
+  * Keep in LaunchPad, Quit (the docked object stays, without lamp), and drag-off removal;
+  * paging over three pages (page 1 right arrow only, page 2 both arrows, page 3 left only), stepping back when the last page's apps quit, and the arrows going away when all apps fit;
+  * a Tracker folder dragged via the bottom edge onto a covered pad and docked;
+  * Shut down → OK powering the VM off.
+
+  Screenshots: `~/beacon/docs-shots/launchpad_dock_v1/`.
+* **Art:** a new Warp-like set from two batched Grok image_gen sheets (`data/artwork/beacon-warp/grok_raw/warp_icons_sheet_{a,b}_v1*`). Each icon uses its own metaphor, not a copy of any existing icon. The sheets are cut by the new `cut_warp_icons.py`, which measures the key colour from the sheet border (Grok's "magenta" is not #FF00FF), keys by distance, despills, darkens arrow art, and counts stray pixels per icon. LaunchPad icons are in `launchpad_v2/` (`icons.rdef` ids 100–137, drawer arrows now dark). The core desktop icons are staged in `icons_v1/`, with `MAPPING.txt` and `contact_sheet.png`, and are not wired into Tracker.
+* **Files:** `src/apps/deskbar/LaunchPad.{h,cpp}`, `BarView.{h,cpp}`, `BarWindow.cpp`, `BarMenuTitle.cpp`, `DeskbarMenu.cpp`, `BarApp.cpp`, `PreferencesWindow.cpp`, `icons.rdef`.
+
+### LaunchPad polish: chunkier, bevelled, more "alive"; compact OS/2-style Beacon block (2026-12-17). Tested in the x86_64 VM, not on a board yet
+
+Seen: the Dock-style LaunchPad looked flat and thin next to the real OS/2
+Warp 3 LaunchPad; the drawer tabs were short stubs, and the Beacon button
+was a big square that made the tray wide.
+
+Changes (all chrome drawn in code: Warp's bevels are crisp 1 px steps, which
+code draws exactly; Grok textures would blur at this size, so no new art):
+
+* `DrawWarpBevel()` now draws a grey ramp per step (raised: 255/255/232 over
+  64/128/160; sunken turned round), up to 3 px. New `DrawWarpGroove()`:
+  a 4 px etched groove (128, 96, 255, 232) between the groups.
+* Pad frame (`TBarView::Draw`): near-black outer edge, 2 px raised bevel and
+  an etched base line; margin 8 px. The Beacon block and the Shredder each
+  sit in their own 2 px sunken well.
+* Objects: 74 x 68 px with 3 px bevels. Pressed = inverted bevel, black rim,
+  contents 1 px down-right. Subtle hover light-up. The running lamp sits in
+  a small sunken ring.
+* Drawer tabs: an 11 px bevelled bar the full width of the object below,
+  dark arrow centred; pushed in (and arrow shifted) while its drawer is open.
+* Page arrows are narrow raised buttons.
+* The drawer slides up out of its tab in 8 x 16 ms (`_StartDrawerSlide`,
+  `_SlideDrawer`); its view no longer follows the window size, so it can
+  be revealed from the bottom.
+* Launch feedback: the icon hops (and the lamp blinks) from the click until
+  the app's first window shows (at least one 450 ms hop, at most 8 s).
+  Found while doing it: `BRoster::Launch()` blocks until the new team has
+  registered, so launching from the LaunchPad window thread froze all
+  drawing; launches now run on a short-lived thread (`_LaunchAsync`).
+* Beacon block: the Beacon button is a short bar (bold label, mark beside it
+  when there is room) exactly as wide as the tray. The tray is compact in
+  LaunchPad mode (`TReplicantTray::LaunchPadStacked()`): icons 2 px apart
+  in a sunken well, the clock under them in its own sunken field, centred
+  (`TTimeView::ResizeToPreferred` keeps it centred when its width changes).
+  No minimum tray width in this mode; the block went from about 125 to about 64 px wide.
+
+Files: `src/apps/deskbar/LaunchPad.{cpp,h}`, `BarView.{cpp,h}`,
+`BarMenuTitle.cpp`, `StatusView.{cpp,h}`, `TimeView.cpp`.
+Proportions checked against a Warp 3 screenshot (reference only, no IBM
+assets used).
+
+### LaunchPad, third pass: click opens the window list, 40 px icons, rounded corners, floating, pop-out (2026-12-17). Tested in the x86_64 VM, not on a board yet
+
+* **No drawer tabs.** Clicking a running app's object opens its window list
+  (the same sliding drawer); the object stays pushed in while it is open, and
+  a second click or a click anywhere else closes it (`_ToggleDrawer`, and
+  the 50 ms pulse watches for a press outside the pad and drawer). The list
+  starts with **Show all windows**, which does what the click used to do
+  (`kMsgLaunchPadShowAll` -> `_ActivateApp`). A running app with no windows
+  is asked for one instead. A docked app that is not running launches, with
+  the hop.
+* **Drops.** Files dropped on an object open with it; the gaps between
+  objects (within 10 px of a boundary) dock, with a black insertion marker
+  while dragging (`_DropTarget`, `_DockBoundary`, `_SetDropIndex`). Objects
+  dragged from the pad itself always reorder.
+* **Drawer bar only when needed.** If the objects are shorter than the
+  Beacon stack (Beacon button + tray + clock), a bevelled bar over each
+  object (blank for docked apps that are not running) makes up the height
+  so the tops line up; under 8 px it is left out and the stack hangs a few
+  pixels lower instead (`TLaunchPadView::SetTabBar`, `TBarView::PlaceLaunchPad`).
+  With the current metrics the two heights are about equal, so no bar shows.
+* **Denser objects.** Icons are 40 px, recut from the original Grok sheets
+  (`cut_warp_icons.py` now takes a sizes argument; output in
+  `data/artwork/beacon-warp/launchpad_v3/`, verified to reproduce the old
+  32 px cut byte for byte), so no new Grok call was needed. Buttons are
+  68 x 63 px: about 4 px from bevel to icon, label right under the icon,
+  running lamp in the top-right corner. The left page arrow is the right
+  arrow art mirrored (`LaunchPadMirroredIcon`), so it has no box of its own.
+* **Rounded corners.** Buttons, the Beacon button and page arrows 4 px,
+  wells 5 px, tray and clock fields 3 px, drawer 5 px, pad frame 6 px; the
+  bevel follows the curve (`DrawWarpPanel`: each step fills the shape in
+  its bottom-right shade, then the shape 1 px short in its top-left shade).
+  Found: `BView::FillRoundRect()` antialiasing follows the subpixel (LCD)
+  font setting, which left pink and cyan fringes on the grey chrome; the
+  corners are now computed in `FillWarpRoundRect()` (4 x 4 coverage per
+  corner pixel, drawn in `B_OP_ALPHA`), which stays grey. Haiku windows
+  have no shape or opacity, so the pad's and drawer's outer corners are
+  blended with `BScreen::DesktopColor()`; over a wallpaper image a corner
+  pixel can differ slightly.
+* **Floating and pop-out.** The pad rests 9 px above the bottom edge
+  (nothing is reserved; the pop-up trigger is still the last pixel row).
+  When it goes back behind covering windows it drops 14 px over ~160 ms
+  and then goes behind and back to its place; with nothing covering it,
+  it just changes level. There is no fade (no window opacity in Haiku).
+* The clock sits centred in its field (2 px padding top and bottom).
+
+Files: `src/apps/deskbar/LaunchPad.{cpp,h}`, `BarView.cpp`,
+`BarMenuTitle.cpp`, `StatusView.cpp`, `icons.rdef`;
+`data/artwork/beacon-warp/cut_warp_icons.py`, `launchpad_v3/`.
+
+### LaunchPad: colour back in the Beacon button (2026-12-17). Tested in the x86_64 VM
+
+The short Beacon button now draws its bold label in the classic wordmark
+colours: blue "Be" (0, 67, 180) and red "acon" (230, 0, 11), sampled from
+`data/artwork/beacon/deskbar_logo_252x88.bgra`. Scaling that 252 x 88 logo
+down to a ~14 px tall button blurs it, so the colours are applied to the
+font instead (`TBarMenuTitle::Draw`, `src/apps/deskbar/BarMenuTitle.cpp`).
+The button's size and bevel are unchanged.
+
+### LaunchPad: a docked program lights its lamp instead of getting a second object (2026-12-17). Tested in the x86_64 VM
+
+Seen on the board: opening a docked program put a second, undocked object
+on the pad instead of lighting the lamp on its docked spot. The pad matched
+a docked file to a running team only by comparing the file's BEOS:APP_SIG
+with the signature the team registered. That breaks whenever the two differ
+or the file has none: Qt ports (Netfarer) register a run-time signature such
+as "application/x-vnd.qt..." and carry no signature attribute, and a program
+that was never mimeset has no type at all.
+
+Fix (src/apps/deskbar/LaunchPad.cpp/.h): matching is now signature first
+(case ignored), then the executable itself. Each running app keeps the
+node_ref of its file (app_info.ref, links resolved); each docked program
+resolves its path with links traversed to a node_ref. Same node = same
+program, whatever path or signature. An executable file with no MIME type
+now counts as a program. Docked items whose lookup came back empty are
+looked up again on every team change (a package activated after Deskbar
+started). The launch hop follows the docked path, so it also plays for
+programs with no signature. Folders and documents never match, so Setup
+(the Preferences folder) never gets a lamp; Home keeps its deliberate
+Tracker signature.
+
+VM test: Home (Tracker), Terminal (from the pad) and WebPositive (started
+from Terminal) all lit their docked lamps, no duplicates, Setup unlit. A
+copy of StyledEdit whose file signature was changed to one it never
+registers ("SE-qtlike", the Netfarer case) was drag-docked from Tracker and
+started from Tracker: its docked spot lit, no second object. Shots in
+~/beacon/docs-shots/launchpad_dock_v5/. Netfarer itself is not in the x86
+VM image, so the board is the final check.
+
+### LaunchPad: launcher-script apps (Netfarer) and a Beacon button label that always shows (2026-12-17). Tested in the x86_64 VM
+
+Board test image v2 (Orange Pi RV) still showed two Netfarer objects. The
+docked Netfarer is a launcher shell script, /boot/system/apps/Netfarer/Netfarer,
+that execs the real program /boot/system/apps/Netfarer/netfarer/Netfarer, so
+neither its signature nor its file matched the running team. Now a docked
+"#!" script whose folder is named like it (Netfarer/Netfarer) claims every
+team whose executable lies in that folder, content processes included. A
+"be:launchpad:team_path" string attribute on the script or its folder names
+the folder outright. A script in a shared folder (apps, bin, home) claims
+nothing. Clicking a docked launcher script runs it with load_image instead
+of handing it to the roster, which may open a typed script in its editor.
+Once it runs, a click opens the window drawer as for any program.
+
+The same board showed the Beacon button blank at times: the bevelled face
+drew but not the label (s0 had it, s1 later did not). The cause was not
+reproduced in the VM. The button now draws over the whole menu bar instead
+of the item frame, which can be stale between a resize and the next
+layout. The label shrinks (down to 7 pt) until it fits inside the bevels,
+and its baseline is kept inside the button, so a larger system font can
+no longer push it out. Check on the board.
+
+VM test: a FakeNet folder holding a launcher script (typed
+text/x-source-code) that execs a StyledEdit copy in FakeNet/fakenet was
+drag-docked from Tracker. Clicking it started the program and lit the
+docked lamp. Starting the script again from Terminal kept one object. The
+Beacon label stayed after team changes (Time opened) and after opening and
+closing the Beacon menu. Shots in ~/beacon/docs-shots/launchpad_dock_v6/.
+
+### LaunchPad: the blank Beacon button was an endless redraw loop (2026-12-17). Tested in the x86_64 VM
+
+Board test image v3 (Orange Pi RV) showed the Beacon button half drawn
+right after boot: a flat 127 grey face with white corner pixels and no
+label, i.e. the bevel steps stopped partway. The new debug log found the
+cause in the VM: the button drew 300-400 times a second, without end.
+TBarMenuTitle::Draw set its label font with menu->SetFont(). BMenu::SetFont
+calls InvalidateLayout(), so the next BMenu::Draw lays the menu out again,
+calls Invalidate() and returns, and the following Draw sets the font
+again. That loop has run since caea6c2fce. The fast VM always showed the
+last, complete frame. On the slower board a frame was often caught half
+drawn. Fix: menu->BView::SetFont() (PushState/PopState restore it).
+After the fix the log shows 3 draws at start, then only the repaints
+below.
+
+Insurance, since the board is the only place it showed: the LaunchPad
+repaints the menu bar every second for the first 30 s, then every 10 s.
+
+Debug log (left in, off by default): touch
+~/config/settings/deskbar/launchpad_debug, or set BEACON_LAUNCHPAD_DEBUG,
+and Deskbar writes "LaunchPad[...]" lines to /var/log/syslog. They cover
+placement (block and menu height, bold font size and metrics), menu bar
+Draw (update rect), title Draw (bounds, item frame, clipping, state) and
+the label (font family/style/size, width, baseline, face colour). The
+setting is checked every 2 s, so no restart is needed. Logs in
+~/beacon/docs-shots/launchpad_dock_v7/.
+
+### WarpDecorator: OS/2 Warp 3-style window frames (2026-12-17). Tested in the x86_64 VM, not on a board yet
+* **What:** a new app_server decorator add-on, `WarpDecorator` ("OS/2 Warp"), which is the default on new installs. Copied from WinDecorator (MIT, Haiku headers kept), with SATDecorator as its base so Stack & Tile still works. The other decorators can still be picked in Appearance.
+  * A 4 px 3D sizing border: 1 white, 2 face (204), 1 shadow (128).
+  * A full-width title bar. The system-menu button is at the left, the title comes next, left-aligned, and the raised hide/minimize and maximize/restore buttons are at the right. There is no close button by default.
+  * The active title is RGB 64,0,128 with white text. The inactive title is grey 204 with grey 128 text.
+  * Floating windows get a 3 px border, a shorter title bar and no minimize button. Modal windows get the border without a title bar. Stacked windows split the title bar evenly.
+* **Sources for the look:** the 640x480 Warp 3 screenshots on GUIdebook (System Editor window) and toastytech ("Templates - Icon View").
+  * Both show the title **left-aligned** after the system-menu icon.
+  * Both show a 4 px side border (GUIdebook pixels: 255, 206, 206, 132).
+  * Both show a violet active title: GUIdebook measures 66,0,132. That is the VGA rendering of 64,0,128, so the two sources agree.
+  * Inactive title: 206 on GUIdebook, 192 on toastytech.
+* **Behaviour:**
+  * A click on the system menu opens a pop-up with Restore, Move, Size, Minimize, Maximize, Hide, Close and a Window list submenu. A double-click there closes the window.
+  * A double-click on the title maximizes or restores. Zoom means maximize.
+  * A left-button drag on any border resizes the window. The decorator turns it into Haiku's right-button border resize, then raises the window again if the mouse did not move.
+* **Settings** (`~/config/settings/system/app_server/warp_decorator`, one `key value` per line): `close_button true|false`, `minimize_glyph hide|minimize`, `title_align left|center` and `border_width 3..12`.
+* **How the system menu works (for other projects):** the menu is drawn by the client, so it gets the app's own look and fonts. On a click on the system-menu rect, the decorator's `WarpWindowBehaviour` sends the private message `kMsgWindowSystemMenu = '_WSM'` (`WindowPrivate.h`, with fields `frame`, `where`, `clicks`) to the window. `BWindow::DispatchMessage` then calls `_ShowSystemMenu()`, which builds a `BPopUpMenu`.
+  * **Gotcha:** the pop-up grabs the mouse, so the second click of a double-click went to the menu and the window never closed. `_ShowSystemMenu()` now polls `GetMouse()` for one click interval (`get_click_speed`) before it opens the menu, and gives up if the button goes down again. The second click reaches the decorator with `clicks == 2`, and the decorator sends `B_QUIT_REQUESTED`.
+  * Move and Size follow the mouse until the next click.
+  * The Window list uses `get_token_list`, `get_window_info` and `do_window_action`. The token list can hold a window twice, so the list is de-duplicated.
+* **Default selection:** `DecorManager` loads `WarpDecorator` when there is no `decorator_settings` file, falls back to `FlatDecorator`, then to the built-in decorator. `DecorInfoUtility::DefaultDecorator()` reports WarpDecorator as the default, and `FindDecorator("Default")` still means the built-in one. The add-on ships in the main `haiku` package.
+* **Glyphs:** all six glyphs (hide, minimize, maximize, restore, close, system menu) come from one Grok image_gen sheet (`data/artwork/beacon-warp/grok_raw/decorator_glyphs_sheet_v1.jpg`, `credit_log.txt`).
+  * `data/artwork/beacon-warp/cut_decorator_glyphs.py` samples each glyph on its art-pixel grid for the 2x set, scales that down for 1x (run-length scaling keeps 1 px lines), snaps the colours to a small palette and writes `WarpGlyphs.h` (BGRA) plus `decorator_v1/*.png` previews.
+  * The 2x glyphs are used only when the button is 30 px or more.
+  * Only bevels and fills are drawn in code.
+* **VM test method:** QEMU's HMP `mouse_move`/`mouse_button` never reached the guest (neither the PS/2 mouse nor the USB tablet moved the pointer; `get_mouse()` stayed at 1279,799). Mouse input was therefore injected from inside the guest by a tiny input_server device add-on (test tool, not shipped). It replays `move/click/dclick/down/drag/up X Y` lines from `/tmp/vminput` through `EnqueueMessage()` with absolute `where` points. A stock hrev60625 image loaded the add-on (built from the hrev60441 tree) with `BPrivate::set_decorator()`, and our libbe was used through `LIBRARY_PATH`.
+  * **Confirmed in the VM:** active, inactive and floating windows; the system menu and Window list; Maximize from the menu, and a double-click on the title to restore; a double-click on the system menu closes (after the fix above); left-button border resize; the modal frame; `title_align center`.
+  * **Pending:** the default selection (`DecorManager` and `DecorInfo` run inside app_server and libbe on a real Beacon image); riscv64 builds but has not run on a board.
+* **Open:** Hide does the same as Minimize (Beacon has no separate hide). The system-menu button shows a generic Grok icon, not the program's own icon. The colours are fixed and ignore Appearance. "Maximized" is detected by the frame touching 3 or more screen edges. At 9x9 the 1x restore glyph reads as a dot in a square.
+* **Files:** `src/add-ons/decorators/WarpDecorator/` (`WarpDecorator.{h,cpp}`, `WarpGlyphs.h`, `resources.rdef`, `Jamfile`), `src/add-ons/decorators/Jamfile`, `src/servers/app/decorator/DecorManager.cpp`, `src/kits/interface/DecorInfo.cpp`, `src/kits/interface/Window.cpp`, `headers/os/interface/Window.h`, `headers/private/interface/WindowPrivate.h`, `build/jam/packages/Haiku`, `data/artwork/beacon-warp/`.
+
+### About Beacon: no Haiku branding; the licences stay (2026-12-17). Tested in the x86_64 VM
+* **What:** About shows only Beacon's version and code name, read at run time from `data/beacon/release/beacon-release` (system data, or non-packaged data for testing). For example "Beacon 0.7.1" and "“A Driver Saved My Night”", with only the architecture (`x86_64`) as the ABI line. The release file and About code were ported from the 0.7.1 commit, which beacon-rv-boot did not have yet.
+* **Removed:** the Haiku logo art (only the Beacon wordmark is left in `AboutSystem.rdef`), the "Based on Haiku" header and website/donation links, the Haiku team, contributor and translator lists (`Credits.h` stays in the tree but is no longer included), and the haiku-poem easter egg.
+* **Kept, because they are legal notices:** a "Licenses and copyrights" section. It holds the MIT/LGPL paragraph for the system code, a copyright entry "Haiku, Inc. and contributors" (© 2001-<year>, MIT), and every third-party copyright entry as before. "Special thanks" keeps Be Inc. and Travis Geiselbrecht (NewOS). The installed licence texts and all source headers are untouched.
+* **Files:** `src/apps/aboutsystem/AboutSystem.cpp`, `AboutSystem.rdef`, `data/beacon/release/beacon-release`, `build/jam/packages/Haiku`.
+
+### WarpDecorator, chunky pass: rounded bevelled buttons, program icon, new glyphs (2026-12-17). Tested in the x86_64 VM together with the LaunchPad
+* **What:** the window chrome now has the LaunchPad's weight.
+  * **Sizing border:** 6 px by default, with 2-step bevels in the LaunchPad's grey ramps: raised 255/255 top-left and 64/128 bottom-right, face 204 x2, then a sunken step 128/64 and 255/232. `border_width 4` gives the exact Warp 3 frame. Real Warp 3 measures 4 px at the sides and 5 px top and bottom, with 1 px steps (GUIdebook pixels).
+  * **Title bar:** at least 22 px high, with a 2-row etched edge underneath (128, then 255), as Warp has a dark line over a light row.
+  * **Buttons:** the title-bar buttons and the system-menu button are raised and rounded, with radius 4 like the LaunchPad objects (`button_radius`). Pressed, a button gets a black rim and a sunken step, and its glyph moves 1 px.
+  * **Colours:** active title 64,0,128 (GUIdebook shows 66,0,132, the VGA rendering of the same colour). Inactive title 204, with sources at 206 and 192. The title stays left-aligned, as in Warp 3.
+* **Gotcha, rounded corners:** app_server's `FillRoundRect()` follows the subpixel (LCD) antialiasing setting and leaves pink and cyan fringes on grey chrome; the LaunchPad agent found this first. The decorator therefore composites each button itself:
+  * it computes 4x4 coverage per pixel for each bevel layer, using the same geometry as the LaunchPad's `FillWarpRoundRect()`;
+  * it blends the layers in grey over the title colour into a small `UtilityBitmap`, then draws that bitmap with `B_OP_COPY`.
+* **Program icon in the system-menu button (for other projects):** app_server has no simple, deadlock-free way to read an app's icon, so the client sends it.
+  * On a window's first `Show()`, libbe reads the program's 16 px icon once per team: `BNodeInfo::GetTrackerIcon(&appInfo.ref, …, B_MINI_ICON)`.
+  * It sends the icon through the existing `BWindow::SetDecoratorSettings()` path as `kMsgWindowIcon` ('_WIc'), with fields `be:warp icon` (raw 16x16 B_RGBA32) and `be:warp title`.
+  * WarpDecorator stores the icon on its own Tab subclass (via `_AllocateNewTab()`) and handles it in `_SetSettings()`. Other decorators reject the message: TabDecorator finds no "tab location" and returns false.
+  * **Limit:** with Stack & Tile, a window that joins a stack gets a new tab and shows the generic glyph again.
+* **Glyphs:** redrawn from one new Grok sheet (`grok_raw/decorator_glyphs_sheet_v2.jpg`), cut by `cut_decorator_glyphs_v2.py` by area coverage to fixed 1x sizes, and doubled for the 2x set. Restore is now cascaded windows; in v1 it read as a dot in a square.
+* **VM test:** a stock hrev60625 image running our libbe, the WarpDecorator add-on and the current LaunchPad Deskbar. The desktop is a plain slate colour for the shots; the colour and the background attribute were saved, then restored afterwards.
+  * Confirmed: active and inactive windows next to the LaunchPad, the pressed zoom button, Terminal's own icon in its system-menu button with the menu and Window list open, maximize to the LaunchPad's edge with the restore glyph, and the modal frame.
+  * Pixel check of the frame: top 255, 255, 204, 204, 128, 64; right (inside to outside) 232, 255, 204, 204, 128, 64.
+* **Files:** `src/add-ons/decorators/WarpDecorator/WarpDecorator.{h,cpp}`, `WarpGlyphs.h`; `src/kits/interface/Window.cpp`; `headers/private/interface/WindowPrivate.h`; `data/artwork/beacon-warp/cut_decorator_glyphs_v2.py`, `decorator_v2/`, `grok_raw/decorator_glyphs_sheet_v2*`, `credit_log.txt`.
+
+### Warp title-bar buttons: the hide box closes and sits in the corner; maximized windows cover the LaunchPad (2026-12-17). Tested in the x86_64 VM
+* **The user's choices after seeing the Warp windows on the Orange Pi RV:**
+  * The button with Warp's small hide glyph now **closes** the window. The glyph is unchanged.
+  * That button is always in the **extreme right corner**. Maximize/restore sits to its left.
+  * A maximized window **covers the LaunchPad**, which pops up over it from the bottom edge.
+* **Decorator** (`WarpDecorator.cpp`, `_DoTabLayout`):
+  * Buttons are laid out from the right: close (`closeRect`, drawn with the hide/minimize glyph) first, then zoom. The behaviour sends `B_QUIT_REQUESTED` on that region, as for any close button.
+  * `B_NOT_CLOSABLE` windows **leave the button out**, as the old optional close button did, so their maximize box moves into the corner.
+  * Floating windows still have no close box, as they had no minimize box before.
+  * Stacked windows: every tab has its own pair at its right end.
+  * The `close_button` setting is gone (ignored), so there are never two close buttons.
+  * Minimize and Close stay in the system menu.
+* **Maximize over the LaunchPad:**
+  * `BWindow::Zoom()` cut the Deskbar frame out of the zoom area. In LaunchPad mode, Deskbar's location getters report "left bottom, mini", which BWindow cannot tell apart from a classic mini Deskbar. So Deskbar's `kMsgLocation` reply now carries `be:launchpad` (`BarWindow.cpp`).
+  * BWindow asks Deskbar directly (0.5 s timeout). When it is the LaunchPad, the zoom area is the whole screen; the classic Deskbar keeps the old behaviour.
+  * The decorator's "maximized" test (3+ screen edges touched) needed no change.
+* **VM test** (stock hrev60625 image with our libbe, decorator and the LaunchPad Deskbar):
+  * StyledEdit maximized over the pad. Moving to the bottom edge popped the pad up over the window. Restore brought the window back to its old frame.
+  * The corner box closed StyledEdit.
+  * A `B_NOT_CLOSABLE` window shows only maximize, in the corner, and clicking it maximizes.
+* **Files:** `src/add-ons/decorators/WarpDecorator/WarpDecorator.cpp`, `src/kits/interface/Window.cpp`, `src/apps/deskbar/BarWindow.cpp`.
+
+### Theme switch: "Alternate Universe" or "Original Haiku" (2026-12-18). Syntax-checked only (riscv64 g++), not run yet (*pending*)
+* **What:** the Beacon menu (far left of the LaunchPad, and the leaf menu of the classic Deskbar too, so the user can always switch back) has a **Theme** submenu with two radio items. The same two choices are in Deskbar preferences, in a "Theme" box above "LaunchPad".
+  * **Alternate Universe** (default): the LaunchPad, WarpDecorator, the Beacon tab colour (160,192,255), no Trash on the desktop (the Shredder is the Trash).
+  * **Original Haiku:** the classic Deskbar, Haiku's built-in decorator (`"Default"`), Haiku's tab colour (255,203,0), the Trash back on the desktop.
+* **How (for other projects):** nothing new underneath; `TBarApp::_SetTheme()` drives three existing mechanisms, all live and all per user (no root-only writes):
+  * the LaunchPad/classic switch: it sends itself `kMsgLaunchPadSetting` (`name "launchPad"`), which re-lays out the same Deskbar window (never closed, so a menu is always there), sends `'BLpc'` to Tracker so `DesktopPoseView::_ShowTrashPose()` hides or shows the Trash, and saves `~/config/settings/deskbar/settings`;
+  * the decorator: `BPrivate::DecorInfoUtility` — `DefaultDecorator()` (WarpDecorator when installed) or `FindDecorator("Default")`, then `SetDecorator()`; app_server keeps it in the user's `decorator_settings`;
+  * the tab colour: `set_ui_colors()` with `B_WINDOW_TAB_COLOR`, but only when the current colour is the *other* theme's default, so a colour picked in Appearance is kept.
+* **Saved:** the theme *is* the LaunchPad switch: `kMsgLaunchPadSetting "launchPad"` (from Theme, *Use classic Deskbar*, or the preferences check box) sets the theme, decorator and tab colour together, so they never disagree. `beaconTheme` (int32, 0/1) is also written to Deskbar's `settings` for other programs; on load the theme is derived from `launchPad`, so a fresh install means Alternate Universe and an old classic-Deskbar setting shows *Original Haiku* marked.
+* **Test on the board:**
+  1. Fresh user: the Beacon menu → Theme shows *Alternate Universe* marked; LaunchPad, Warp frames, no desktop Trash.
+  2. Theme → *Original Haiku*: within a second the pad turns into the classic Deskbar, window frames become Haiku's yellow tabs, the Trash appears on the desktop. Deskbar preferences shows *Original Haiku* selected.
+  3. Leaf menu → Theme → *Alternate Universe*: everything returns. Repeat both ways from Deskbar preferences.
+  4. Log out and in (or `Deskbar` restart): the choice is kept; `~/config/settings/deskbar/settings` holds `beaconTheme`. A second user keeps their own theme.
+  5. Pick a custom tab colour in Appearance, switch themes: the custom colour stays.
+  6. LaunchPad right-click → *Use classic Deskbar*: Theme now shows *Original Haiku*, frames switch too. The Beacon logo shows on the classic button; tray icons have the right background without a Deskbar restart.
+* **Menu button:** both themes show the Beacon logo on the classic Deskbar button (user 2026-12-18: the Beacon art "was perfect"). Haiku's leaf (`R_LeafLogoBitmap`) is only the fallback if the Beacon art fails to load.
+* **Tray colours after a live switch (fixed):** replicants copy the tray colour only when they attach. `adopt_tray_background()` in `BarView.cpp` now gives the tray's children (and a `BDragger`'s wrapped view) the tray's view and low colour again on every switch, and invalidates them; high colours are untouched. A replicant that paints a hard-coded background will still look the same.
+* **Also fixed:** `kMsgShowShutdownAlert` and `kMsgLaunchPadShowAll` shared `'LPsa'`; the latter is now `'LPsw'`.
+* **Files:** `src/apps/deskbar/BarApp.{h,cpp}`, `BarSettings.h`, `DeskbarMenu.cpp`, `PreferencesWindow.{h,cpp}`, `BarView.cpp`, `BarMenuBar.cpp`, `BarMenuTitle.{h,cpp}`, `LaunchPad.h`.
+
+
+
+### Browser demo desktop (TinyEMU, plain BFS, no packagefs) (2026-12-28). *Confirmed* in native temu
+
+* **Deskbar: two "Tracker" items.** `TExpandoMenuBar::BuildItems()` takes a fresh snapshot of
+  Deskbar's team list (`TBarApp::Subscribe`), but a `B_SOME_APP_LAUNCHED` notice queued before
+  that rebuild still arrives afterwards and `AddTeam()` added a second item for the same app. Fix:
+  on `B_SOME_APP_LAUNCHED`, merge the teams into an existing item with the same signature
+  (`src/apps/deskbar/ExpandoMenuBar.cpp`). Shows on slow machines (emulators) only.
+* **Beacon menu shows only "<empty>".** `TBarWindow::MenusBeginning()` needs
+  `system/data/deskbar/menu_entries` (a Tracker virtual directory, BEOS:TYPE
+  `application/x-vnd.haiku-virtual-directory`). Hand-made images without it get an empty menu;
+  Tracker's virtual-directory code itself works on plain BFS (the merged dirs that do not exist
+  are skipped).
+* **Empty Deskbar clock / every date format fails.** The ICU build's data directory is compiled
+  in as `/packages/icu74-74.1-3/.self/data/icu/74.1`, which only exists with packagefs. Without
+  it `DateTimePatternGenerator`/`DateFormat` fail with `U_MISSING_RESOURCE_ERROR` and
+  `BDateTimeFormat::Format()` returns an empty string. Fix for non-packagefs images: set
+  `ICU_DATA=/boot/system/data/icu/74.1` in the launch environment. ICU 74 also no longer has
+  `likelySubtags.res` (it is `langInfo.res`), but date formatting works without it.
+* **Guest clock in TinyEMU:** `arch_rtc_get_hw_time()` (riscv64) asks HTIF device 2; TinyEMU
+  does not implement it and the stale `fromhost` value (last console write) reads as the year
+  4262. Needs an emulator side HTIF device 2 (µs since the epoch) or another RTC.
+* **app_server crash after switching the decorator back (theme Alternate Universe -> Original
+  Haiku).** `Window::ReloadDecor()` returned early for borderless windows and for windows that
+  are not first in their stack, so they kept the `WindowBehaviour` the old decorator add-on had
+  allocated (WarpDecorator has its own `WarpWindowBehaviour`). `DecorManager::SetDecorator()`
+  then unloads that add-on, and the next mouse event over such a window (a menu or tool tip made
+  while Warp was active, the Deskbar) ran unloaded code: "thread_hit_serious_debug_event ...
+  (event loop)" and app_server restarted with an empty desktop. Fix: those windows get a new
+  behaviour too (`src/servers/app/Window.cpp`). Affects any decorator add-on with its own window
+  behaviour, on any hardware.
+* **Deskbar live theme switch leftovers (fixed 2026-12-28, temu).** Classic -> LaunchPad left the
+  classic "Tracker" item (the expando's scroll view) over the pad. Cause: the Place*() functions
+  guarded Show()/Hide() with `IsHidden()`, which also answers true while the *window* is still
+  hidden. At start-up `PlaceApplicationBar()` ran before the window was shown, called `Show()` on
+  a view that was not hidden, and its show level went to -1; the later `Hide()` only brought it
+  back to 0, so it stayed visible. Fix: ask each view about itself, `IsHidden(view)`
+  (`src/apps/deskbar/BarView.cpp`). LaunchPad -> classic had no clock: `RealignReplicants()`
+  returns at once with no replicants (the demo has none), and only the replicant placement moved
+  the clock, so it kept the pad's place, out of sight. Fix: `TReplicantTray::PlaceClockAlone()`
+  (`src/apps/deskbar/StatusView.{h,cpp}`).
+* **Desktop Trash in Alternate Universe:** the tinyemu-boot branch lacked the Tracker half of
+  beacon-mu's ca44dd210d (Deskbar already sent 'BLpc'); cherry-picked.

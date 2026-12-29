@@ -491,8 +491,11 @@ DecorInfoUtility::FindDecorator(const BString& string)
 	if (string.Length() == 0)
 		return CurrentDecorator();
 
-	if (string == "Default")
-		return DefaultDecorator();
+	if (string == "Default") {
+		// the built-in decorator (DefaultDecorator() is Beacon's default)
+		BAutolock _(fLock);
+		return fList.ItemAt(0);
+	}
 
 	BAutolock _(fLock);
 	if (!fHasScanned)
@@ -531,6 +534,20 @@ DecorInfo*
 DecorInfoUtility::DefaultDecorator()
 {
 	BAutolock _(fLock);
+
+	// Beacon: the OS/2 Warp decorator is the default when it is installed
+	// (app_server's DecorManager picks it the same way), so Appearance's
+	// "Defaults" returns to it.
+	if (!fHasScanned)
+		ScanDecorators();
+	for (int i = 1; i < fList.CountItems(); ++i) {
+		DecorInfo* decor = fList.ItemAt(i);
+		if (decor != NULL && decor->Ref() != NULL
+			&& strcmp(decor->Ref()->name, "WarpDecorator") == 0) {
+			return decor;
+		}
+	}
+
 	return fList.ItemAt(0);
 }
 
