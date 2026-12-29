@@ -1,7 +1,7 @@
 # Beacon 0.7.1 "A Driver Saved My Night"
 
 
-**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `343df6b48c7515a173f1c1ed8b581da1847fe089420951a5473608f51ffa7a3c`
+**SHA-256** `beacon-0.7.1-riscv64.image.xz`: `9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`
 
 Beacon aims to be **a daily-drivable Haiku distribution for a wide range of
 hardware**, starting with small RISC-V boards. It is an independent,
@@ -41,11 +41,8 @@ at 1.6 GHz).
 * **About Beacon** now reads the release number and code name from the
   installed system.
 
-* **Sega Genesis games:** Beacon now ships two Genesis emulators,
-  **Genesis Plus GX** (the default) and **PicoDrive**, and four original
-  Genesis games by spacemonkeyboom: **Glorious Leader!**, **MAGApocalypse**,
-  **Annexation Tour** and **Lilly Sells Jesse Into Slavery**. Find them in
-  the Deskbar under Games > Sega Genesis.
+* **Sega Genesis emulators:** Beacon now ships two Genesis emulators,
+  **Genesis Plus GX** (the default) and **PicoDrive**.
 
 ### Video in Netfarer: what to expect
 - **Pages load slowly** on these boards. YouTube's watch page takes a while.
@@ -54,21 +51,13 @@ at 1.6 GHz).
 
 ## Screenshots
 
-Captured on the boards: the Milk-V Jupiter (desktop, Netfarer, OpenTTD) and the Milk-V Mars (the Genesis games).
+Captured on the Milk-V Jupiter: desktop, Netfarer and OpenTTD.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-youtube.jpg" alt="Netfarer playing YouTube with hardware decoding, Milk-V Jupiter on Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-about.jpg" alt="About Beacon 0.7.1 on the Milk-V Jupiter on Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-desktop.jpg" alt="The 0.7.1 desktop and wallpaper, Milk-V Jupiter on Beacon 0.7.1" width="420">
   <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/jupiter-openttd.jpg" alt="OpenTTD on the Milk-V Jupiter on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/glorious-leader-title.jpg" alt="Glorious Leader! title screen on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/glorious-leader-gameplay.jpg" alt="Glorious Leader! stage 2 on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/magapocalypse-title.jpg" alt="MAGApocalypse title screen on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/magapocalypse-gameplay.jpg" alt="MAGApocalypse gameplay on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/annexation-tour-title.jpg" alt="Annexation Tour title screen on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/annexation-tour-gameplay.jpg" alt="Annexation Tour, Moon Base on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/lilly-title.jpg" alt="Lilly Sells Jesse Into Slavery title screen on Beacon 0.7.1" width="420">
-  <img src="https://raw.githubusercontent.com/spacemonkeyboom/Beacon-OS/main/docs/beacon/screenshots/0.7.1/lilly-gameplay.jpg" alt="Lilly Sells Jesse Into Slavery gameplay on Beacon 0.7.1" width="420">
 </p>
 
 ## Boards and what works
@@ -118,7 +107,7 @@ Getting it there took five fixes, all in Beacon's own drivers:
   mastering enabled, so USB interrupts arrive; until then input was polled.
 * **Restart and power-off** go through the Mars's AXP15060 power chip.
 
-### Sega Genesis emulators and games
+### Sega Genesis emulators
 
 * **Genesis Plus GX** 1.7.4 and **PicoDrive** 2.05, both libretro cores,
   run in a small SDL2 front end written for Beacon. They open in a window
@@ -130,8 +119,7 @@ Getting it there took five fixes, all in Beacon's own drivers:
   keyboard, or swap players 1 and 2. The keyboard and the first pad both
   control player 1; a second pad is player 2.
 * **Licences:** both emulator cores are free for non-commercial use only,
-  so **Beacon cards that include them may not be sold**. The four games are
-  © spacemonkeyboom, all rights reserved, and are free to play on Beacon.
+  so **Beacon cards that include them may not be sold**.
 * **USB game pads:** includes fixes, adapted from RenkuOS (MIT), for a
   kernel panic when a pad was unplugged.
 
@@ -192,7 +180,7 @@ U-Boot.
 ## Flashing
 
 1. Download `beacon-0.7.1-riscv64.image.xz` and its `.sha256` file, and
-   check the SHA-256 (`343df6b48c7515a173f1c1ed8b581da1847fe089420951a5473608f51ffa7a3c`).
+   check the SHA-256 (`9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`).
 2. Write it to a microSD card of 4 GB or more. **This erases the card.**
    * Windows / macOS: use Raspberry Pi Imager (*Use custom*, then pick the
      `.xz` file) or balenaEtcher. If Windows offers to format the card
@@ -219,8 +207,7 @@ U-Boot.
 * The SpacemiT boot chain on the card is unmodified; its source is attached
   to this release.
 * Genesis Plus GX and PicoDrive are free for non-commercial use only:
-  **Beacon cards that include them may not be sold**. The four Genesis games
-  are © 2026 spacemonkeyboom, all rights reserved.
+  **Beacon cards that include them may not be sold**.
 * Webscape Netfarer: based on Mozilla Firefox; not affiliated with or
   endorsed by Mozilla. It bundles **uBlock Origin** by Raymond Hill and
   contributors (GPL v3, unmodified).

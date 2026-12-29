@@ -32,9 +32,7 @@ Development is AI-assisted.
   display's video layer, HDMI audio, Ethernet (both jacks on the RV2),
   restart and power-off. Wi-Fi on the RV2 and, new, on the Jupiter.
 * **Sega Genesis:** two emulators, **Genesis Plus GX** and **PicoDrive**,
-  with controller presets and remapping, and four original games by
-  spacemonkeyboom: **Glorious Leader!**, **MAGApocalypse**, **Annexation Tour**
-  and **Lilly Sells Jesse Into Slavery** (Games > Sega Genesis).
+  with controller presets and remapping.
 * **Fixed:** a kernel panic when unplugging a USB game pad.
 
 One SD card was tested on all six boards for this release, including a
@@ -42,12 +40,12 @@ power-cut test.
 
 > **Beacon boots only from a microSD card in the board's card slot.** Booting
 > from USB storage, NVMe or through GRUB is not supported yet.
-Image: `beacon-0.7.1-riscv64.image.xz` (about 716 MiB), SHA-256
-`343df6b48c7515a173f1c1ed8b581da1847fe089420951a5473608f51ffa7a3c`.
+Image: `beacon-0.7.1-riscv64.image.xz` (about 708 MiB), SHA-256
+`9f9d6ed5d167819bb769da825db4c254ac7f7bcf89a18dc62f06a1a3cdb1e09f`.
 
 <p align="center">
   <img src="docs/beacon/screenshots/0.7.1/jupiter-youtube.jpg" alt="Netfarer playing YouTube with hardware decoding on a Milk-V Jupiter, Beacon 0.7.1" width="420">
-  <img src="docs/beacon/screenshots/0.7.1/glorious-leader-gameplay.jpg" alt="Glorious Leader! in Genesis Plus GX on Beacon 0.7.1" width="420">
+  <img src="docs/beacon/screenshots/0.7.1/jupiter-desktop.jpg" alt="The 0.7.1 desktop on a Milk-V Jupiter, Beacon 0.7.1" width="420">
 </p>
 
 Full list and exactly what was and was not tested on hardware:
@@ -144,7 +142,7 @@ Measured on an Orange Pi RV, December 4-7, 2026:
 | Orange Pi RV (JH7110) | Desktop, USB, Wi-Fi (rejoins after restart), HDMI audio and 3.5 mm jack (switch in Deskbar), Ethernet, WebPositive, Netfarer with YouTube and WebGL, **PowerVR GPU (Vulkan, OpenGL 2.1)**, games, hardware H.264 decoding, video overlay, 1.5 GHz |
 | VisionFive 2 Lite (JH7110S) | Desktop, built-in Wi-Fi (WPA2), USB keyboard and mouse, HDMI audio, WebPositive, Netfarer with YouTube (hardware decoding) and WebGL, **PowerVR GPU**, games, power off (other 0.7 features not re-checked on it) |
 | VisionFive 2 (JH7110) | Desktop, USB keyboard and mouse, HDMI audio, wired Ethernet, Netfarer with YouTube and WebGL, **PowerVR GPU**, games (other 0.7 features not re-checked on it) |
-| Milk-V Mars (JH7110) | **New in 0.7.1.** Desktop, SD boot from its factory firmware, USB keyboard, mouse and game pad, Ethernet, HDMI audio, **PowerVR GPU**, Netfarer with YouTube, Genesis games, restart and power-off |
+| Milk-V Mars (JH7110) | **New in 0.7.1.** Desktop, SD boot from its factory firmware, USB keyboard, mouse and game pad, Ethernet, HDMI audio, **PowerVR GPU**, Netfarer with YouTube, Genesis emulators, restart and power-off |
 | Orange Pi RV2 (SpacemiT K1) | **New in 0.7.1.** Desktop 1080p60, **both Ethernet jacks**, Wi-Fi (AP6256), HDMI audio and headphone jack, **PowerVR GPU (Vulkan)**, hardware video decoding, restart and power-off, 8 GB RAM. USB untested (our board's USB hub is faulty) |
 | Milk-V Jupiter (SpacemiT K1) | **New in 0.7.1.** Desktop 1080p60, USB keyboard and mouse, Ethernet, Wi-Fi (new RTL8852BS driver, limited), HDMI audio, **PowerVR GPU (Vulkan)**, hardware video decoding, Netfarer with YouTube, restart and power-off, 16 GB RAM |
 
